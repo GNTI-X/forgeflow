@@ -6,6 +6,12 @@ One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Ant
 
 ---
 
+## Mission Control
+
+![ForgeFlow Mission Control](docs/screenshots/board-mission-control.png)
+
+*The Notice Board and native desktop Mission Control share one warm-charcoal visual system for tracking every coding agent's work.*
+
 ## How it works
 
 ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a new chat, a different agent, or another machine can pick up exactly where the last one stopped.
@@ -245,17 +251,53 @@ The bundled skill is Cloudflare's MIT-licensed [`security-audit`](https://github
 
 ---
 
-## Notice Board and desktop dashboard
+## Mission Control: Notice Board & desktop dashboard
 
-- **Static board**: `.workflow/board.html` is generated on `init`, `track`, `sync`, and `upgrade` — zero build step, no dependencies.
-- **Agent-triggered browser view**: `forgeflow board --open` (or the `board_open` MCP tool) refreshes board data, starts/reuses a background live server, and opens the Notice Board/status report in the default browser. Use it whenever a user asks to "show me the board", "open the dashboard", or "see what is going on".
-- **Live server**: `forgeflow board --serve --port 4321` (add `--open` to also launch the browser) serves the board plus `/api/state` and dynamic `/board-data.js`.
-- **Environment override**: set `FORGEFLOW_BROWSER=firefox` (or another launcher) to control which browser command receives the URL. On headless machines the CLI prints the live URL instead of failing silently.
-- **Optional desktop app** (`desktop/`, built on [`anomalyco/rune`](https://github.com/anomalyco/rune)): reads `~/.config/forgeflow/projects.json` to monitor all registered projects, Kanban phases, and line budgets in one native dashboard. Kept separate so the CLI stays tiny and SSH-friendly.
+Both interfaces share one warm-charcoal visual system — an ambient orange/indigo glow, a project rail with an `AGENTS.md` budget meter, a violet hero with an in-flight pulse card, four stat cards (Open work, Shipped, `AGENTS.md` budget, Context indexer), five phase columns with charcoal cards for open work and pastel peach/coral/lavender/mint cards for in-progress, blocked, accepted, and done work.
+
+### Notice Board (web / CLI)
+
+![ForgeFlow Notice Board — Mission Control](docs/screenshots/board-mission-control.png)
+
+- **Static board**: `.workflow/board.html` is a single self-contained offline file (embedded Manrope + Space Grotesk fonts, no CDN) written by `init`, `track`, `sync`, and `upgrade`.
+- **Agent-triggered browser view**: `forgeflow board --open` (or the `board_open` MCP tool) refreshes board data, starts or reuses a background live server, and opens the Notice Board in the default browser. Use it whenever a user asks to "show me the board", "open the dashboard", or "see what is going on".
+- **Live server**: `forgeflow board --serve --port 4321` (add `--open` to open the browser too) serves the board plus `/api/state` (polled every 3s, preserving filters, search, and the open drawer) and dynamic `/board-data.js`.
+- **Board features**: five-column kanban with horizontal scroll on narrow screens, pill phase filters, a status filter, clear-filters action, multi-token search (`/`), a right-side task detail drawer (`Esc` to close), a date-grouped History timeline, a cream-paper rendered `ACTIVE.md` Context viewer, live connection indicator, refresh button, and a New task modal (`n`) that builds a copyable `forgeflow track add ...` command with live preview.
+- **Mobile-ready**: below 860px the icon rail becomes a bottom bar, filters scroll inside their own container, and the kanban snaps column by column.
+- **Accessible contrast**: every text/background pairing (including pastel cards, filter counts, placeholders, and the orange focal stat card) is tuned for WCAG AA contrast, with keyboard focus rings, `aria-pressed` filter state, and `prefers-reduced-motion` support.
+
+| Filtered board | Task detail drawer | Context tab |
+| --- | --- | --- |
+| ![Filtered board](docs/screenshots/board-filtered.png) | ![Task drawer](docs/screenshots/board-task-drawer.png) | ![Context tab](docs/screenshots/board-context.png) |
+
+| History timeline | New task command builder | Mobile board |
+| --- | --- | --- |
+| ![History](docs/screenshots/board-history.png) | ![New task](docs/screenshots/board-new-task.png) | ![Mobile board](docs/screenshots/board-mobile.png) |
+
+### Desktop Mission Control (`desktop/`)
+
+![ForgeFlow Desktop — Mission Control](docs/screenshots/desktop-mission-control.png)
+
+A native GPU-rendered multi-project dashboard built on [`anomalyco/rune`](https://github.com/anomalyco/rune), sharing the same visual language and `.workflow/` state:
+
+- **Project rail** — every ForgeFlow-registered repo, most recently synced first, with depth tag and active count, plus the selected project's `AGENTS.md` line-budget meter pinned to the sidebar.
+- **Live board** — the same five phase columns, stat cards, hero, filter pills, cycling status filter, and multi-token search; polls `.workflow/tracker.jsonl` every 2s.
+- **Tabs** — Board, History (day-grouped UTC timeline), and Context (`ACTIVE.md` rendered as a cream-paper sheet with markdown formatting, plus context-budget and workspace-file side cards).
+- **Task detail drawer** — click any card or history row for ID, phase, status, agent, notes, spec path, tracker ID, and UTC timestamps.
+- **Keyboard shortcuts** — `/` search, `1`/`2`/`3` Board/History/Context, `R` refresh, `n` clear filters and return to the board, `Esc` close the drawer.
+- **Screenshots without a display** — `--snap <png> --scene <default|drawer|filtered|history|context|empty> --size 1440x1000`.
 
 ```bash
 cd desktop && cargo run
+# Isolated registry/screenshots:
+XDG_CONFIG_HOME=/tmp/forgeflow-demo-config cargo run -- --snap /tmp/desktop.png --scene default
 ```
+
+| Desktop task drawer | Desktop Context | Desktop filtered board |
+| --- | --- | --- |
+| ![Desktop drawer](docs/screenshots/desktop-task-drawer.png) | ![Desktop context](docs/screenshots/desktop-context.png) | ![Desktop filtered](docs/screenshots/desktop-filtered.png) |
+
+**Environment override**: set `FORGEFLOW_BROWSER=firefox` (or another launcher) to choose the browser used by `--open`. On headless machines the CLI prints the live URL instead of failing silently.
 
 ---
 
