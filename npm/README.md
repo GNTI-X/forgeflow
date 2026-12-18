@@ -41,3 +41,7 @@ npx @gnti-x/forgeflow init
 - Windows x64 → `forgeflow-x86_64-pc-windows-msvc.exe`
 
 Binaries are cached under `~/.cache/forgeflow/v<version>/`. Set `FORGEFLOW_REPO` to download from a fork. Source, docs, and security policy live at <https://github.com/GNTI-X/forgeflow>.
+
+## License
+
+Apache License 2.0 — see `LICENSE` and `NOTICE`. Forks and derivative works must give visible credit to ForgeFlow (GNTI-X/forgeflow) and retain `NOTICE`.

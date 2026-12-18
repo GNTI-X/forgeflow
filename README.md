@@ -429,8 +429,11 @@ Requires Rust 1.88+ (stable; `rust-toolchain.toml` pins channel and components).
 - [docs/RELEASING.md](docs/RELEASING.md) — maintainer release checklist
 - [Issues](https://github.com/GNTI-X/forgeflow/issues/new/choose) · [Security advisories](https://github.com/GNTI-X/forgeflow/security/advisories/new)
 
-## License
+## License, attribution & monetization
 
-Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+**Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-The bundled `security-audit` skill is MIT-licensed by Cloudflare, Inc.; its license and pinned source are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `assets/skills/security-audit/LICENSE`.
+- **Use it freely, including commercially.** Apache-2.0 lets you use, modify, distribute, and monetize ForgeFlow — paid support, hosted/managed ForgeFlow, consulting, enterprise integrations, sponsorships, or paid products built on it. You do not need permission or a commercial license from the ForgeFlow maintainers, and you do not have to share revenue.
+- **Visible credit is required for forks and derivative works.** If you fork, modify, redistribute, or build a product or service on top of ForgeFlow, give clear credit to **ForgeFlow (GNTI-X/forgeflow, https://github.com/GNTI-X/forgeflow)** in your README, docs, website, or About screen, and retain [NOTICE](NOTICE) in your distribution or documentation. Your fork must make clear that it is independently maintained — do not use the ForgeFlow name or branding as if your fork were the official project or endorsed by the maintainers. See [NOTICE](NOTICE) for the full attribution terms.
+- **No retroactive change.** These terms apply to ForgeFlow from this repository forward. Rights already granted for copies received under the earlier MIT license cannot be revoked for those copies.
+- **Third-party components** keep their own licenses: Cloudflare's MIT-licensed `security-audit` skill and the OFL-licensed Manrope and Space Grotesk fonts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `assets/skills/security-audit/LICENSE`, and `docs/licenses/`.
