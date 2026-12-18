@@ -217,9 +217,22 @@ fn http_get(port: u16, path: &str) -> Result<String> {
         stream,
         "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
     )?;
-    let mut buf = String::new();
-    stream.read_to_string(&mut buf)?;
-    Ok(buf)
+    stream.flush()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            // A peer that closes right after writing can surface as a reset on
+            // some platforms; keep whatever complete response already arrived.
+            Err(err) if !buf.is_empty() && err.kind() == std::io::ErrorKind::ConnectionReset => {
+                break;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    String::from_utf8(buf).context("HTTP response was not valid UTF-8")
 }
 
 #[cfg(test)]
@@ -251,21 +264,31 @@ mod tests {
 
     #[test]
     fn detects_forgeflow_board_api() {
-        use std::net::TcpListener;
+        use std::io::{Read, Write};
+        use std::net::{Shutdown, TcpListener};
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let handle = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut req = [0u8; 512];
-            let _ = stream.read(&mut req);
+            let mut req = Vec::new();
+            let mut chunk = [0u8; 256];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                req.extend_from_slice(&chunk[..n]);
+            }
             let body = r#"{"project":"demo","updated_at":"now"}"#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
-            let _ = stream.write_all(response.as_bytes());
+            stream.write_all(response.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            let _ = stream.shutdown(Shutdown::Write);
         });
 
         assert_eq!(live_board_project(port).as_deref(), Some("demo"));

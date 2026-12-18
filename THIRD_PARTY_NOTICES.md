@@ -12,3 +12,10 @@ ForgeFlow is MIT-licensed. It also bundles the following third-party work.
 - **Full license text:** `assets/skills/security-audit/LICENSE`
 
 ForgeFlow installs the complete skill directory into each detected agent's skills directory. The only local changes are the ForgeFlow stage/private-findings note at the top of `SKILL.md`, the `.workflow/security/` output-directory preference, and this notice; see `assets/skills/security-audit/FORGEFLOW-NOTICE.md`.
+
+## Manrope and Space Grotesk fonts (Notice Board)
+
+The self-contained Notice Board (`assets/board.html`) embeds WOFF2 subsets of two Latin typefaces, base64-inlined so the board renders identically offline with no network requests:
+
+- **Manrope** — Copyright 2018 The Manrope Project Authors (<https://github.com/googlefonts/manrope>), licensed under the **SIL Open Font License 1.1**. Full license text: `docs/licenses/OFL-Manrope.txt`.
+- **Space Grotesk** — Copyright 2020 The Space Grotesk Project Authors (<https://github.com/floriankarsten/space-grotesk>), licensed under the **SIL Open Font License 1.1**. Full license text: `docs/licenses/OFL-SpaceGrotesk.txt`.

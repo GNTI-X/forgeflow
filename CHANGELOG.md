@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security gate in the phase workflow: diff review after `/test` and `/check review`, before `/document`/merge; full audit before GA/releases or on explicit request.
 - `forgeflow init` / `upgrade` now create `.workflow/security/` and `.workflow/.gitignore`, keeping security reports, baselines, review findings, index state, and board data out of git; `forgeflow doctor` verifies the private-findings ignore rules.
 
+### Changed
+
+- **Mission Control redesign** for both the Notice Board and the native desktop dashboard: warm-charcoal shell with ambient orange/indigo glow, a sidebar project rail with AGENTS.md budget meter, a violet hero with an in-flight pulse card, four stat cards, five phase columns with charcoal-and-pastel status cards, pill phase/status filters, multi-token search, a right-side task detail drawer, a date-grouped History timeline, and a cream-paper ACTIVE.md Context viewer.
+- Notice Board ships self-contained Manrope + Space Grotesk (OFL 1.1) fonts embedded in `assets/board.html`; the page is fully offline and adapts to mobile with horizontal kanban scrolling, a compact icon rail, and scrollable filter pills.
+- The desktop app reads the same `.workflow/` state as the CLI, polls `tracker.jsonl` for live updates, supports `XDG_CONFIG_HOME` isolation, and provides keyboard shortcuts (`/` search, `1/2/3` tabs, `R` refresh, `n` clear filters, `Esc` close detail).
+- Raised text contrast across the Notice Board and desktop app to WCAG AA (muted/faint labels, pastel card notes and spec pills, filter counts, orange focal stat card, disabled search hint), while keeping the dark Mission Control palette.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
