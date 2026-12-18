@@ -2,7 +2,7 @@
 name = "forgeflow-desktop"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "Apache-2.0"
 description = "Native GPU-rendered multi-project Mission Control dashboard for ForgeFlow, powered by anomalyco/rune."
 
 [dependencies]

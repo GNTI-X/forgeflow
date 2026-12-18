@@ -2,7 +2,7 @@
   "name": "@gnti-x/forgeflow",
   "version": "0.1.0",
   "description": "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board & EmbeddingGemma 2 context indexer (native Rust binary).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "ForgeFlow Contributors",
   "homepage": "https://github.com/GNTI-X/forgeflow#readme",
   "repository": {
@@ -18,7 +18,8 @@
   "files": [
     "bin/forgeflow.js",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=18"

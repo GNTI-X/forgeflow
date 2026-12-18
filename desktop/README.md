@@ -59,3 +59,7 @@ Scenes: `default` (board top), `drawer` (blocked/in-progress task detail open), 
 | `src/panels.rs` | Hero, stat cards, context paper viewer, task drawer, empty state |
 
 Rune's official examples use `rune = { git = "https://github.com/anomalyco/rune", rev = "3ec230ef70d3b53e05fcc70825d5a6618ce63ff9" }`; keep the `[patch.crates-io]` entries in `desktop/Cargo.toml` on the same revision when bumping.
+
+## License
+
+Apache License 2.0 — see the repository `LICENSE` and `NOTICE`. Forks and derivative works must give visible credit to ForgeFlow (GNTI-X/forgeflow) and retain `NOTICE`.

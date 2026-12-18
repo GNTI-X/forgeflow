@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-ForgeFlow is MIT-licensed. It also bundles the following third-party work.
+ForgeFlow is licensed under the **Apache License, Version 2.0** (see `LICENSE` and `NOTICE`). It also bundles the following third-party work, which remains under its own license.
 
 ## Cloudflare `security-audit` skill
 
