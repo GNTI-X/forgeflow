@@ -3,7 +3,7 @@
 > Holds every architectural decision and invariant that is **still true**. Strictly under **170 lines**.
 
 ## What This Project Is
-ForgeFlow is an open-source Rust CLI, universal Agent Skills suite, sharded project tracker, local HTML Notice Board, optional EmbeddingGemma 2 ONNX incremental context indexer + MCP server, and optional `anomalyco/rune` multi-project desktop dashboard.
+ForgeFlow is an open-source Rust CLI, universal Agent Skills suite (including the vendored Cloudflare `security-audit` skill), sharded project tracker, local HTML Notice Board, optional EmbeddingGemma 2 ONNX incremental context indexer + MCP server, and optional `anomalyco/rune` multi-project desktop dashboard.
 
 ## Commands
 - **Test workspace**: `cargo test --workspace`
@@ -13,8 +13,8 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite, sharded proj
 - **Run Rune desktop dashboard**: `cd desktop && cargo run`
 
 ## Who Owns What
-- `assets/`: Canonical embedded `SKILL.md` workflows, hook templates, `AGENTS.md` templates, and `board.html`.
-- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator). Zero GPU/ML dependencies.
+- `assets/`: Canonical `SKILL.md` workflows, the vendored Cloudflare `security-audit` skill, hook templates, `AGENTS.md` templates, and `board.html`.
+- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator, read-only harness session adapters + handoff briefs). Zero GPU/ML dependencies.
 - `crates/indexer`: BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), and JSON-RPC 2.0 MCP stdio server.
 - `crates/cli`: Fast single binary (<5ms startup) embedding `assets/`.
 - `desktop/`: Isolated optional `anomalyco/rune` multi-project Mission Control UI (excluded from default workspace build).
@@ -26,3 +26,5 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite, sharded proj
 3. **Zero-Ollama Local Embeddings**: In-process ONNX (`ort` + `tokenizers` + `hf-hub`) with hybrid FTS5 fallback; never require an external Ollama daemon.
 4. **Incremental Only**: `reindex_incremental` hashes files with BLAKE3 and only re-embeds modified/new files while pruning deleted paths.
 5. **Workspace Isolation**: Keep `desktop/` (`anomalyco/rune`) decoupled from the core CLI so headless/SSH users always get a tiny, fast binary.
+6. **Private Findings**: Never commit or publish `.workflow/security/` or `.workflow/reviews/`; `init`/`upgrade` maintain `.workflow/.gitignore`, and `doctor` verifies it.
+7. **Local Session Digests**: `forgeflow handoff` reads installed harness stores read-only, never copies transcripts into tracked files, and writes only the gitignored `.workflow/HANDOFF.md`.

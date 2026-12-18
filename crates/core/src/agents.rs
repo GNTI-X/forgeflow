@@ -1,5 +1,6 @@
 use crate::{EMBEDDED_ASSETS, SKILL_NAMES};
 use anyhow::{Context, Result};
+use include_dir::{Dir, DirEntry};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -155,6 +156,26 @@ pub fn detect_agents(root: &Path) -> Vec<CodingAgent> {
     found
 }
 
+fn write_embedded_dir(dir: &Dir<'_>, dest: &Path, prefix: &Path) -> Result<()> {
+    fs::create_dir_all(dest)?;
+    for entry in dir.entries() {
+        match entry {
+            DirEntry::Dir(subdir) => write_embedded_dir(subdir, dest, prefix)?,
+            DirEntry::File(file) => {
+                let rel = file.path().strip_prefix(prefix).with_context(|| {
+                    format!("Unexpected embedded asset path: {}", file.path().display())
+                })?;
+                let out_path = dest.join(rel);
+                if let Some(parent) = out_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&out_path, file.contents())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct InstallReport {
     pub installed_agents: Vec<CodingAgent>,
@@ -185,14 +206,13 @@ pub fn install_skills(
         }
 
         for skill in SKILL_NAMES {
-            let embedded_path = format!("skills/{skill}/SKILL.md");
-            let file = EMBEDDED_ASSETS
-                .get_file(&embedded_path)
-                .with_context(|| format!("Missing embedded skill asset: {embedded_path}"))?;
+            let embedded_path = format!("skills/{skill}");
+            let embedded_dir = EMBEDDED_ASSETS
+                .get_dir(&embedded_path)
+                .with_context(|| format!("Missing embedded skill directory: {embedded_path}"))?;
 
             let out_dir = dest_root.join(skill);
-            fs::create_dir_all(&out_dir)?;
-            fs::write(out_dir.join("SKILL.md"), file.contents())?;
+            write_embedded_dir(embedded_dir, &out_dir, Path::new(&embedded_path))?;
         }
 
         target_dirs.push(dest_root);
@@ -319,7 +339,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn installs_all_nine_skills_for_multiple_agents() {
+    fn installs_all_eleven_skills_for_multiple_agents() {
         let dir = tempdir().unwrap();
         let report = install_skills(
             dir.path(),
@@ -334,7 +354,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(report.skill_count, 9);
+        assert_eq!(report.skill_count, 11);
         assert!(dir.path().join(".agents/skills/scope/SKILL.md").exists());
         assert!(dir
             .path()
@@ -342,6 +362,26 @@ mod tests {
             .exists());
         assert!(dir.path().join(".agent/skills/sync/SKILL.md").exists());
         assert!(dir.path().join(".claude/skills/debug/SKILL.md").exists());
+        assert!(dir
+            .path()
+            .join(".agents/skills/security-audit/SKILL.md")
+            .exists());
+        assert!(dir
+            .path()
+            .join(".opencode/skills/security-audit/advise.cjs")
+            .exists());
+        assert!(dir
+            .path()
+            .join(".claude/skills/security-audit/unit-review/verify.md")
+            .exists());
+        assert!(dir
+            .path()
+            .join(".agent/skills/security-audit/LICENSE")
+            .exists());
+        let security_skill =
+            fs::read_to_string(dir.path().join(".agents/skills/security-audit/SKILL.md")).unwrap();
+        assert!(security_skill.contains(".workflow/security/"));
+        assert!(security_skill.contains("ForgeFlow integration"));
 
         // Claude hooks are merged into the real settings file.
         let claude = fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();

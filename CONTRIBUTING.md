@@ -4,6 +4,8 @@ Thanks for helping improve ForgeFlow! This guide covers local setup, quality gat
 
 By participating, you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md). For security issues, **do not open a public issue** — follow [SECURITY.md](SECURITY.md).
 
+ForgeFlow is licensed under the [Apache License, Version 2.0](LICENSE). By submitting a contribution (code, docs, skills, or other material), you agree to license it under Apache-2.0 and confirm you have the right to do so. Third-party material must keep its original license and be recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Maintainers may ask for a sign-off or CLA for larger contributions.
+
 ## Ways to contribute
 
 - Report bugs or request features with the [issue templates](https://github.com/GNTI-X/forgeflow/issues/new/choose).
@@ -55,6 +57,8 @@ sh scripts/check-versions.sh
 (cd npm && npm pack --dry-run)
 ```
 
+For security-sensitive changes, run `/security-audit` (diff-review mode) before opening the PR. Keep all reports and baselines under `.workflow/security/`; they are gitignored and must never be committed.
+
 If you changed installer scripts, also check their syntax:
 
 ```bash
@@ -74,6 +78,9 @@ sh -n scripts/bump-version.sh
   - Keep `desktop/` decoupled from the core CLI.
 - Update `README.md` and `CHANGELOG.md` (`[Unreleased]` section) for user-visible changes.
 - Do not commit secrets, API keys, or build artifacts.
+- Never commit `.workflow/security/` or `.workflow/reviews/`; security findings, baselines, SARIF/JSON artifacts, and sensitive review notes stay local.
+- The bundled `security-audit` skill is vendored from Cloudflare under MIT. Keep `assets/skills/security-audit/LICENSE` and `THIRD_PARTY_NOTICES.md` in sync if you update it.
+- Forks and derivative works must give visible credit to ForgeFlow and retain [`NOTICE`](NOTICE); see [License, attribution & monetization](README.md#license-attribution--monetization).
 - Use clear commit messages; Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`) are appreciated.
 
 ## Adding or changing an agent integration
