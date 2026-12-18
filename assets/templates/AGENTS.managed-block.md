@@ -9,10 +9,11 @@ State lives on disk—never rely solely on chat history.
 2. Do **not** load raw `.workflow/tracker.jsonl` or archived plans into context. Use `forgeflow search "<query>"` or the `context_search` MCP tool when you need historical decisions, specs, or UI assets.
 
 ### Tooling & Self-Setup
-- MCP server: `forgeflow mcp` (stdio JSON-RPC tools: `context_search`, `context_reindex`, `tracker_query`, `tracker_log`, `project_status`, `board_open`).
+- MCP server: `forgeflow mcp` (stdio JSON-RPC tools: `context_search`, `context_reindex`, `tracker_query`, `tracker_log`, `project_status`, `handoff_brief`, `board_open`).
 - Wire or refresh agent configs anytime: `forgeflow connect` (auto-detects agents), `forgeflow connect --agents opencode,claude-code,cursor --global`, `forgeflow connect --all-agents`.
 - CLI fallback when MCP is not connected: `forgeflow search "<q>"`, `forgeflow track list`, `forgeflow status --compact`, `forgeflow index`.
 - Show the user the Notice Board/status in their browser: call MCP `board_open` or run `forgeflow board --open` (starts/reuses the live server and opens the default browser automatically). Do this unprompted when the user asks to "show me", "open the board", or "see what is going on".
+- **Switching agents/harnesses?** Read `.workflow/HANDOFF.md` if present, or call MCP `handoff_brief` / run `forgeflow handoff` (add `--write` to save the gitignored local brief) to see where other local harnesses stopped. Never commit transcripts.
 - Verify with `forgeflow doctor`; refresh skills, hooks, MCP configs, and board with `forgeflow upgrade`.
 
 ### Phase Skills (`.agents/skills/`)

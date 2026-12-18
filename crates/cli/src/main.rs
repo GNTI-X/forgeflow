@@ -9,6 +9,7 @@ use forgeflow_core::agents_md::{
 use forgeflow_core::board::{build_board_state, write_static_board};
 use forgeflow_core::browser::{board_url, ensure_live_board, open_in_browser};
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
+use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
 use forgeflow_core::registry::ProjectRegistry;
 use forgeflow_core::tracker::{
@@ -130,6 +131,24 @@ enum Commands {
     Mcp,
     /// List all ForgeFlow projects registered on this machine
     Projects,
+    /// Show where work stands across ForgeFlow and every local coding-agent harness
+    Handoff {
+        /// Write the brief to .workflow/HANDOFF.md (gitignored, local only)
+        #[arg(long)]
+        write: bool,
+        /// Emit structured JSON instead of markdown
+        #[arg(long)]
+        json: bool,
+        /// Limit to harnesses: opencode, claude-code, codex, antigravity, antigravity-cli, copilot (comma-separated)
+        #[arg(long)]
+        harness: Option<String>,
+        /// Maximum sessions per harness
+        #[arg(long, default_value_t = 3)]
+        limit: usize,
+        /// Include recent sessions from other projects too
+        #[arg(long)]
+        all_projects: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -218,6 +237,13 @@ fn main() -> Result<()> {
         Commands::Search { query, limit, code } => cmd_search(&root, &query, limit, code),
         Commands::Mcp => run_mcp_stdio(&root),
         Commands::Projects => cmd_projects(),
+        Commands::Handoff {
+            write,
+            json,
+            harness,
+            limit,
+            all_projects,
+        } => cmd_handoff(&root, write, json, harness, limit, all_projects),
     }
 }
 
@@ -367,6 +393,36 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
     Ok(())
 }
 
+fn cmd_handoff(
+    root: &Path,
+    write: bool,
+    json: bool,
+    harness: Option<String>,
+    limit: usize,
+    all_projects: bool,
+) -> Result<()> {
+    let opts = HandoffOptions {
+        limit,
+        harness,
+        all_projects,
+        home: None,
+    };
+    let mut brief = build_handoff_brief(root, &opts)?;
+    if write {
+        let path = write_handoff_md(root, &brief.markdown)?;
+        brief.written_path = Some(path.display().to_string());
+    }
+    if json {
+        println!("{}", serde_json::to_string_pretty(&brief)?);
+    } else {
+        print!("{}", brief.markdown);
+        if let Some(path) = &brief.written_path {
+            println!("\nWritten locally to {path} (gitignored).");
+        }
+    }
+    Ok(())
+}
+
 fn cmd_doctor(root: &Path) -> Result<()> {
     let cfg = ProjectConfig::load(root)?;
     let lines = count_agents_md_lines(root);
@@ -442,12 +498,12 @@ fn cmd_doctor(root: &Path) -> Result<()> {
         .all(|entry| wf_ignore_lines.contains(entry));
     if private_ignored {
         println!(
-            "{} Private security/review findings are gitignored (.workflow/.gitignore)",
+            "{} Private security/review/handoff files are gitignored (.workflow/.gitignore)",
             "✓".green()
         );
     } else {
         println!(
-            "{} Private findings may not be ignored — run `forgeflow upgrade` to refresh .workflow/.gitignore",
+            "{} Private security/review/handoff files may not be ignored — run `forgeflow upgrade` to refresh .workflow/.gitignore",
             "!".yellow().bold()
         );
         issues += 1;

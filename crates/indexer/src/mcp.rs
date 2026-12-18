@@ -6,6 +6,7 @@ use forgeflow_core::agents_md::count_agents_md_lines;
 use forgeflow_core::board::write_static_board;
 use forgeflow_core::browser::{ensure_live_board, open_in_browser};
 use forgeflow_core::config::ProjectConfig;
+use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
 use forgeflow_core::tracker::{
     append_event, load_projected_items, next_feature_id, sync_active_md, TrackerEvent,
 };
@@ -103,6 +104,19 @@ pub fn run_mcp_stdio(root: &Path) -> Result<()> {
                             "name": "project_status",
                             "description": "Return compact project health: workflow depth, AGENTS.md line budget, and active item counts.",
                             "inputSchema": { "type": "object", "properties": {} }
+                        },
+                        {
+                            "name": "handoff_brief",
+                            "description": "Read-only cross-harness handoff: summarizes this project's tracker/git state plus the latest user request, assistant stopping point, and resume hint from local coding-agent session stores (OpenCode, Claude Code, Codex, Antigravity desktop/CLI, GitHub Copilot). Use when asked where another harness stopped, to catch up, or to continue work from a different agent. Set write=true to also save the brief to gitignored .workflow/HANDOFF.md (stays local).",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "write": { "type": "boolean", "default": false },
+                                    "harness": { "type": "string" },
+                                    "limit": { "type": "integer", "default": 3 },
+                                    "all_projects": { "type": "boolean", "default": false }
+                                }
+                            }
                         },
                         {
                             "name": "board_open",
@@ -234,6 +248,41 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                 "shipped_items": shipped
             });
             Ok(serde_json::to_string_pretty(&status)?)
+        }
+        "handoff_brief" => {
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(3)
+                .clamp(1, 20) as usize;
+            let harness = args
+                .get("harness")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let all_projects = args
+                .get("all_projects")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let write = args.get("write").and_then(|v| v.as_bool()).unwrap_or(false);
+            let mut brief = build_handoff_brief(
+                root,
+                &HandoffOptions {
+                    limit,
+                    harness,
+                    all_projects,
+                    home: None,
+                },
+            )?;
+            let mut text = brief.markdown.clone();
+            if write {
+                let path = write_handoff_md(root, &brief.markdown)?;
+                brief.written_path = Some(path.display().to_string());
+                text.push_str(&format!(
+                    "\nWritten locally to {} (gitignored).\n",
+                    path.display()
+                ));
+            }
+            Ok(text)
         }
         "board_open" => {
             let raw_port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(4321);

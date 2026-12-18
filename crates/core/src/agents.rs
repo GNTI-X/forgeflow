@@ -339,7 +339,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn installs_all_ten_skills_for_multiple_agents() {
+    fn installs_all_eleven_skills_for_multiple_agents() {
         let dir = tempdir().unwrap();
         let report = install_skills(
             dir.path(),
@@ -354,7 +354,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(report.skill_count, 10);
+        assert_eq!(report.skill_count, 11);
         assert!(dir.path().join(".agents/skills/scope/SKILL.md").exists());
         assert!(dir
             .path()

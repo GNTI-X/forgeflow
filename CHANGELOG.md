@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cross-harness continuity**: `forgeflow handoff` (plus MCP `handoff_brief` and the `/handoff` skill) builds a local brief of where work stopped across ForgeFlow and every installed coding harness — OpenCode, Claude Code, Codex, Antigravity desktop & CLI, and GitHub Copilot — read-only from their native session stores. It surfaces the last user request, assistant stopping point, workspace, artifacts, resume hint, tracker priority items, and git state; `--write` saves a gitignored `.workflow/HANDOFF.md`, and `--harness` / `--all-projects` cover work started in another directory.
 - `forgeflow board --open` starts/reuses the live Notice Board server in the background and opens it in the default browser; `board --serve --open` opens the browser in foreground mode.
 - New `board_open` MCP tool so agents can immediately show the user the Notice Board/status report in their browser when asked ("show me what is going on").
 - `FORGEFLOW_BROWSER` override and headless-safe URL fallback for browser launching; live `/board-data.js` is now generated dynamically.
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Notice Board ships self-contained Manrope + Space Grotesk (OFL 1.1) fonts embedded in `assets/board.html`; the page is fully offline and adapts to mobile with horizontal kanban scrolling, a compact icon rail, and scrollable filter pills.
 - The desktop app reads the same `.workflow/` state as the CLI, polls `tracker.jsonl` for live updates, supports `XDG_CONFIG_HOME` isolation, and provides keyboard shortcuts (`/` search, `1/2/3` tabs, `R` refresh, `n` clear filters, `Esc` close detail).
 - Raised text contrast across the Notice Board and desktop app to WCAG AA (muted/faint labels, pastel card notes and spec pills, filter counts, orange focal stat card, disabled search hint), while keeping the dark Mission Control palette.
+- `AGENTS.md` managed block now lists `handoff_brief` and tells agents to check `.workflow/HANDOFF.md` / `forgeflow handoff` when switching harnesses; `.workflow/.gitignore` protects `HANDOFF.md`; ForgeFlow installs 11 skills (10 phase skills + `/handoff`).
 
 ## [0.1.0] - 2026-12-18
 
