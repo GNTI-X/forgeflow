@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cross-harness continuity**: `forgeflow handoff` (plus MCP `handoff_brief` and the `/handoff` skill) builds a local brief of where work stopped across ForgeFlow and every installed coding harness — OpenCode, Claude Code, Codex, Antigravity desktop & CLI, and GitHub Copilot — read-only from their native session stores. It surfaces the last user request, assistant stopping point, workspace, artifacts, resume hint, tracker priority items, and git state; `--write` saves a gitignored `.workflow/HANDOFF.md`, and `--harness` / `--all-projects` cover work started in another directory.
+- `forgeflow board --open` starts/reuses the live Notice Board server in the background and opens it in the default browser; `board --serve --open` opens the browser in foreground mode.
+- New `board_open` MCP tool so agents can immediately show the user the Notice Board/status report in their browser when asked ("show me what is going on").
+- `FORGEFLOW_BROWSER` override and headless-safe URL fallback for browser launching; live `/board-data.js` is now generated dynamically.
+- Bundled Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill as `/security-audit`, installed recursively with all companion references and Node.js helper scripts.
+- Security gate in the phase workflow: diff review after `/test` and `/check review`, before `/document`/merge; full audit before GA/releases or on explicit request.
+- `forgeflow init` / `upgrade` now create `.workflow/security/` and `.workflow/.gitignore`, keeping security reports, baselines, review findings, index state, and board data out of git; `forgeflow doctor` verifies the private-findings ignore rules.
+
+### Changed
+
+- **Relicensed to Apache-2.0** (from MIT), with full git history rewritten so every commit and tag carries Apache-2.0 licensing. Added [`NOTICE`](NOTICE) requiring visible credit to ForgeFlow (GNTI-X/forgeflow) and retention of the notice for forks and derivative works; package metadata (`Cargo.toml`, `desktop/Cargo.toml`, `npm/package.json`) and `npm/LICENSE` updated. Commercial use and monetization remain permitted. Third-party components (Cloudflare `security-audit` skill under MIT; Manrope and Space Grotesk fonts under OFL 1.1) keep their original licenses — see `THIRD_PARTY_NOTICES.md`.
+- **Mission Control redesign** for both the Notice Board and the native desktop dashboard: warm-charcoal shell with ambient orange/indigo glow, a sidebar project rail with AGENTS.md budget meter, a violet hero with an in-flight pulse card, four stat cards, five phase columns with charcoal-and-pastel status cards, pill phase/status filters, multi-token search, a right-side task detail drawer, a date-grouped History timeline, and a cream-paper ACTIVE.md Context viewer.
+- Notice Board ships self-contained Manrope + Space Grotesk (OFL 1.1) fonts embedded in `assets/board.html`; the page is fully offline and adapts to mobile with horizontal kanban scrolling, a compact icon rail, and scrollable filter pills.
+- The desktop app reads the same `.workflow/` state as the CLI, polls `tracker.jsonl` for live updates, supports `XDG_CONFIG_HOME` isolation, and provides keyboard shortcuts (`/` search, `1/2/3` tabs, `R` refresh, `n` clear filters, `Esc` close detail).
+- Raised text contrast across the Notice Board and desktop app to WCAG AA (muted/faint labels, pastel card notes and spec pills, filter counts, orange focal stat card, disabled search hint), while keeping the dark Mission Control palette.
+- `AGENTS.md` managed block now lists `handoff_brief` and tells agents to check `.workflow/HANDOFF.md` / `forgeflow handoff` when switching harnesses; `.workflow/.gitignore` protects `HANDOFF.md`; ForgeFlow installs 11 skills (10 phase skills + `/handoff`).
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
@@ -29,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **EmbeddingGemma 2 ONNX runtime** now matches the real `onnx-community/embeddinggemma-2-ONNX` graph contract: supplies the required empty modality-feature inputs, reads the `sentence_embedding` output instead of the first token of `last_hidden_state`, downloads external `.onnx_data` weights, and runs the vision encoder with the proper 2,520×768 patch tensor, `[col, row]` position ids, and soft-token placeholder expansion. Defaults to q8 under a 1024 MB budget, reuses existing local/HF-cache copies before downloading, never fetches the audio encoder, tolerates per-image failures with a filename fallback, and reports cache/budget status in `forgeflow doctor`.
 - Preserve the existing tracker agent on `forgeflow track update` unless `--agent` is explicitly supplied.
 - Serve `/board-data.js` with a JavaScript content type from `forgeflow board --serve`.
 - Pinned `ort`/`ort-sys` to `2.0.0-rc.9` in `Cargo.lock` and `crates/indexer/Cargo.toml` so `--features onnx` compiles reliably.

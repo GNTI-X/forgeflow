@@ -7,6 +7,8 @@ description: Inspect a real codebase (brownfield or freshly scaffolded) and auth
 ## Purpose
 Ground every coding agent in verified repository reality: exact stack versions, runnable commands, ownership boundaries ("who owns what"), non-negotiable architectural invariants, and known gotchas.
 
+> This is repository grounding, not a vulnerability audit. For security review, use `/security-audit` after verification/tests and before merge; run its full audit before GA or a release.
+
 ## When to Run
 - **Brownfield (existing codebase)**: Run `/audit` FIRST before any planning or feature work.
 - **Greenfield**: Run `/audit` right after the stack is chosen and scaffolded so `AGENTS.md` reflects real files, not guesses.
