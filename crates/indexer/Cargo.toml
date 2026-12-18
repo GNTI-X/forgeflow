@@ -15,7 +15,6 @@ onnx = [
     "dep:ort",
     "dep:tokenizers",
     "dep:hf-hub",
-    "dep:ndarray",
     "dep:image",
 ]
 
@@ -30,10 +29,9 @@ serde.workspace = true
 serde_json.workspace = true
 
 # Optional in-process EmbeddingGemma 2 ONNX dependencies
-ort = { version = "=2.0.0-rc.9", optional = true }
+ort = { version = "=2.0.0-rc.13", optional = true }
 tokenizers = { version = "0.20", default-features = false, features = ["onig"], optional = true }
 hf-hub = { version = "0.3", optional = true }
-ndarray = { version = "0.16", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 
 [dev-dependencies]

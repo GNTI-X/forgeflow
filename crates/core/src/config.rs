@@ -50,8 +50,8 @@ impl IndexerMode {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Disabled => "disabled",
-            Self::TextOnly => "text-only (EmbeddingGemma 2 270M q4)",
-            Self::Multimodal => "multimodal (EmbeddingGemma 2 440M text+image)",
+            Self::TextOnly => "text-only (EmbeddingGemma 2 q8 text)",
+            Self::Multimodal => "multimodal (EmbeddingGemma 2 q8 text+image)",
         }
     }
 }

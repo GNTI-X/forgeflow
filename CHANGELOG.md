@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **EmbeddingGemma 2 ONNX runtime** now matches the real `onnx-community/embeddinggemma-2-ONNX` graph contract: supplies the required empty modality-feature inputs, reads the `sentence_embedding` output instead of the first token of `last_hidden_state`, downloads external `.onnx_data` weights, and runs the vision encoder with the proper 2,520×768 patch tensor, `[col, row]` position ids, and soft-token placeholder expansion. Defaults to q8 under a 1024 MB budget, reuses existing local/HF-cache copies before downloading, never fetches the audio encoder, tolerates per-image failures with a filename fallback, and reports cache/budget status in `forgeflow doctor`.
 - Preserve the existing tracker agent on `forgeflow track update` unless `--agent` is explicitly supplied.
 - Serve `/board-data.js` with a JavaScript content type from `forgeflow board --serve`.
 - Pinned `ort`/`ort-sys` to `2.0.0-rc.9` in `Cargo.lock` and `crates/indexer/Cargo.toml` so `--features onnx` compiles reliably.
