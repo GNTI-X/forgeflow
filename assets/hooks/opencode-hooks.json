@@ -1,0 +1,11 @@
+{
+  "mcp": {
+    "servers": {
+      "forgeflow": {
+        "type": "local",
+        "command": ["forgeflow", "mcp"]
+      }
+    }
+  },
+  "instructions": ["AGENTS.md", ".workflow/ACTIVE.md"]
+}

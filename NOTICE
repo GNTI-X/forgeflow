@@ -1,0 +1,25 @@
+ForgeFlow
+Copyright (c) 2026 ForgeFlow Contributors
+https://github.com/GNTI-X/forgeflow
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Attribution requirement for forks and derivative works
+-------------------------------------------------------
+If you fork, modify, redistribute, or build a product or service on top of
+ForgeFlow (a "Derivative Work"), you must give clear, visible credit to the
+ForgeFlow project, GNTI-X/forgeflow (https://github.com/GNTI-X/forgeflow), in
+your README, documentation, website, "About" screen, or other user-facing
+notices so that users and recipients can see the work is based on ForgeFlow.
+You must also retain this NOTICE file (or an equivalent attribution notice)
+in your distribution or documentation, as required by Section 4(d) of the
+Apache License, Version 2.0.
+
+You may not use the "ForgeFlow" name, logo, or other project branding in a
+way that suggests your Derivative Work is the official ForgeFlow project or
+that the ForgeFlow maintainers endorse, sponsor, or are affiliated with it.
+Forks must make clear that they are independently maintained. The Apache
+License, Version 2.0 does not grant trademark rights (Section 6).
+
+Third-party components bundled with ForgeFlow remain under their respective
+licenses and are listed in THIRD_PARTY_NOTICES.md.

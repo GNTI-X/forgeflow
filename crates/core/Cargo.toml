@@ -1,0 +1,17 @@
+[package]
+name = "forgeflow-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core workflow engine, cross-agent installer, AGENTS.md injector, sharded tracker, and global project registry for ForgeFlow."
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+include_dir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

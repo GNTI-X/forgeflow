@@ -1,0 +1,11 @@
+/target
+/desktop/target
+**/*.rs.bk
+*.pdb
+.DS_Store
+.workflow/index.db
+.workflow/index.db-*
+.workflow/board-data.js
+node_modules/
+npm/bin/forgeflow
+npm/bin/forgeflow.exe

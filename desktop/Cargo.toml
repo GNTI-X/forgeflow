@@ -1,0 +1,13 @@
+[package]
+name = "forgeflow-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native GPU-rendered multi-project Mission Control dashboard for ForgeFlow, powered by anomalyco/rune."
+
+[dependencies]
+anyhow = "1.0"
+forgeflow-core = { path = "../crates/core" }
+# Pin anomalyco/rune to a verified dev commit rev (dev is never rewritten).
+# Update rev as Rune releases new snapshots.
+rune = { git = "https://github.com/anomalyco/rune", rev = "3ec230e" }

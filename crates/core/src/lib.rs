@@ -1,0 +1,23 @@
+use include_dir::{include_dir, Dir};
+
+pub mod agents;
+pub mod agents_md;
+pub mod board;
+pub mod config;
+pub mod registry;
+pub mod tracker;
+
+/// All canonical skills, hooks, templates, and board.html embedded directly in the binary.
+pub static EMBEDDED_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
+
+pub const SKILL_NAMES: &[&str] = &[
+    "scope",
+    "audit",
+    "architect",
+    "develop",
+    "check",
+    "test",
+    "document",
+    "sync",
+    "debug",
+];
