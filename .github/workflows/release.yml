@@ -122,6 +122,16 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
 
+  github-package:
+    name: Publish GitHub Package
+    needs: publish
+    uses: ./.github/workflows/publish-github-package.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag: ${{ github.ref_name }}
+
   npm:
     name: Publish npm package
     needs: publish

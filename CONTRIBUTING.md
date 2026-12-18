@@ -125,6 +125,6 @@ The workflow:
    - macOS x86_64 (`x86_64-apple-darwin`)
    - Windows x86_64 (`x86_64-pc-windows-msvc.exe`)
 3. **Publish** — creates the GitHub Release with auto-generated notes, the binaries, and `SHA256SUMS`.
-4. **npm** — publishes `@gnti-x/forgeflow` if the repository secret `NPM_TOKEN` is configured (otherwise it skips with a notice). Already-published versions are skipped safely.
+4. **Packages** — publishes `@gnti-x/forgeflow` to GitHub Packages automatically (via `.github/workflows/publish-github-package.yml`), and also to npmjs if the repository secret `NPM_TOKEN` is configured (otherwise npmjs skips with a notice). Already-published versions are skipped safely.
 
 See [docs/RELEASING.md](docs/RELEASING.md) for the maintainer checklist and required secrets.

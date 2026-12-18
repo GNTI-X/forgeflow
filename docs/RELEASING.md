@@ -40,7 +40,14 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
    curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.2.0 sh
    forgeflow --version
    ```
-10. **npm package** (automatic when `NPM_TOKEN` is configured):
+10. **GitHub Package** (automatic):
+    - The `github-package` job calls `.github/workflows/publish-github-package.yml` and publishes `@gnti-x/forgeflow` to GitHub Packages (`https://npm.pkg.github.com`) using the workflow's `packages: write` `GITHUB_TOKEN`.
+    - Already-published versions are skipped safely.
+    - To backfill or re-run a package for an existing tag:
+      ```bash
+      gh workflow run publish-github-package.yml -R GNTI-X/forgeflow -f tag=v0.1.0
+      ```
+11. **npmjs package** (automatic when `NPM_TOKEN` is configured):
     - The `npm` job publishes `@gnti-x/forgeflow` from `npm/` with `--access public --provenance`.
     - If `NPM_TOKEN` is not configured, the job exits with a notice and you can publish manually:
       ```bash
@@ -48,6 +55,7 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
       npm publish --access public
       ```
     - The job skips safely if that version already exists on npm.
+    - Alternatively, after the first manual publish, configure npm trusted publishing for `GNTI-X/forgeflow` and `.github/workflows/release.yml`; OIDC (`id-token: write`) is already granted to the job.
 
 ## Version rules
 
@@ -58,8 +66,8 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
 
 ## Required secrets / permissions
 
-- `GITHUB_TOKEN` (automatic): `contents: write` for the Release, `id-token: write` for npm provenance.
-- `NPM_TOKEN` (optional repository secret): npm automation/granular token with publish rights for `@gnti-x/forgeflow`. Without it, GitHub Releases still publish and npm publishing is skipped.
+- `GITHUB_TOKEN` (automatic): `contents: write` for the Release, `packages: write` for GitHub Packages, and `id-token: write` for npm provenance.
+- `NPM_TOKEN` (optional repository secret): npm automation/granular token with publish rights for `@gnti-x/forgeflow`. Without it, GitHub Releases and the GitHub Package still publish and npmjs publishing is skipped.
 
 ## Release targets
 

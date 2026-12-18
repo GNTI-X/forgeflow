@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional in-process EmbeddingGemma 2 ONNX runtime (`--features onnx`; text-only 270M and multimodal 440M modes) with no Ollama or Python dependency.
 - Optional `anomalyco/rune` multi-project desktop dashboard (`desktop/`), excluded from the default workspace build.
 - Installers (`scripts/install.sh`, `scripts/install.ps1`) with optional pinned versions and SHA256 verification, plus an npm launcher (`@gnti-x/forgeflow`).
-- Tag-driven release workflow building Linux x64/ARM64, macOS ARM64/x64, and Windows x64 binaries with `SHA256SUMS`, GitHub Release notes, and optional npm publishing; CI on Linux/macOS/Windows plus version/packaging checks.
+- `@gnti-x/forgeflow` published automatically to GitHub Packages with every release, and to npmjs as well when `NPM_TOKEN` is configured.
+- Tag-driven release workflow building Linux x64/ARM64, macOS ARM64/x64, and Windows x64 binaries with `SHA256SUMS`, GitHub Release notes, GitHub Packages, and optional npmjs publishing; CI on Linux/macOS/Windows plus version/packaging checks.
 - Project docs and governance: README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, issue/PR templates, Dependabot, and release guide.
 
 ### Fixed
