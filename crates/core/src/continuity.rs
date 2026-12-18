@@ -75,8 +75,19 @@ pub struct HandoffBrief {
 }
 
 fn normalize_path(path: &Path) -> String {
-    let raw = path.to_string_lossy().replace('\\', "/");
+    let mut raw = path.to_string_lossy().replace('\\', "/");
+    // Windows canonicalize() returns verbatim paths (`//?/C:/...`, `//?/UNC/server/share`).
+    if let Some(rest) = raw.strip_prefix("//?/UNC/") {
+        raw = format!("//{rest}");
+    } else if let Some(rest) = raw.strip_prefix("//?/") {
+        raw = rest.to_string();
+    }
     raw.trim_end_matches('/').to_string()
+}
+
+fn canonical_norm(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    normalize_path(&resolved)
 }
 
 fn path_is_within(cwd: &str, root: &str) -> bool {
@@ -100,10 +111,9 @@ fn normalize_name(s: &str) -> String {
 }
 
 fn matches_project_aliases(session: &HarnessSession, root: &Path, aliases: &[String]) -> bool {
-    let root_abs = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let root_norm = normalize_path(&root_abs);
+    let root_norm = canonical_norm(root);
     if let Some(cwd) = &session.cwd {
-        let cwd_norm = normalize_path(Path::new(cwd));
+        let cwd_norm = canonical_norm(Path::new(cwd));
         if path_is_within(&cwd_norm, &root_norm) {
             return true;
         }
@@ -883,7 +893,11 @@ mod tests {
         );
         assert_eq!(ag.step_count, Some(42));
         assert!(ag.artifacts.iter().any(|a| a == "walkthrough.md"));
-        assert!(ag.cwd.as_deref().unwrap().starts_with('/'));
+        let ag_cwd = ag.cwd.as_deref().unwrap();
+        assert_eq!(
+            fs::canonicalize(ag_cwd).unwrap(),
+            fs::canonicalize(project.path()).unwrap()
+        );
 
         let cop = sessions.iter().find(|s| s.harness == "copilot").unwrap();
         assert_eq!(cop.title, "Document the installer flags");

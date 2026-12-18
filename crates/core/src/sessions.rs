@@ -846,9 +846,22 @@ fn parse_workspace_uris(raw: &str) -> Option<String> {
         serde_json::from_str(trimmed).unwrap_or_else(|_| vec![trimmed.to_string()]);
     let first = uris
         .into_iter()
-        .map(|u| u.strip_prefix("file://").unwrap_or(&u).replace("%20", " "))
+        .map(|u| normalize_file_uri(u.trim()))
         .find(|u| !u.trim().is_empty())?;
     Some(first)
+}
+
+fn normalize_file_uri(raw: &str) -> String {
+    let decoded = raw.replace("%20", " ").replace('\\', "/");
+    let Some(rest) = decoded.strip_prefix("file://") else {
+        return decoded;
+    };
+    // file:///C:/Users/dev -> C:/Users/dev; file:///home/dev stays /home/dev.
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        return rest[1..].to_string();
+    }
+    rest.to_string()
 }
 
 fn list_brain_artifacts(dir: &Path) -> Vec<String> {
@@ -1094,4 +1107,33 @@ fn scan_copilot(home: &Path, limit: usize) -> Vec<HarnessSession> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_uri_normalization_handles_unix_windows_and_percent_encoding() {
+        assert_eq!(
+            normalize_file_uri("file:///home/dev/My%20Project"),
+            "/home/dev/My Project"
+        );
+        assert_eq!(
+            normalize_file_uri("file:///C:/Users/dev/My%20Project"),
+            "C:/Users/dev/My Project"
+        );
+        assert_eq!(
+            normalize_file_uri("file://server/share/project"),
+            "server/share/project"
+        );
+        assert_eq!(normalize_file_uri("/plain/path"), "/plain/path");
+    }
+
+    #[test]
+    fn workspace_uris_use_the_first_non_empty_entry() {
+        let parsed = parse_workspace_uris(r#"["", "file:///home/dev/work"]"#).unwrap();
+        assert_eq!(parsed, "/home/dev/work");
+        assert_eq!(parse_workspace_uris(""), None);
+    }
 }
