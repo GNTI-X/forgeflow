@@ -615,6 +615,18 @@ mod tests {
         outer
     }
 
+    fn workspace_uris_json(project_root: &Path) -> String {
+        // Build a valid file URI and let serde_json escape it (Windows paths contain
+        // backslashes and drive letters, so string interpolation alone breaks JSON).
+        let slash = project_root.display().to_string().replace('\\', "/");
+        let uri = if slash.starts_with('/') {
+            format!("file://{slash}")
+        } else {
+            format!("file:///{slash}")
+        };
+        serde_json::to_string(&vec![uri]).unwrap()
+    }
+
     fn seed_fixture_home(home: &Path, project_root: &Path) {
         // --- OpenCode SQLite
         let oc_dir = home.join(".local/share/opencode");
@@ -726,7 +738,7 @@ mod tests {
                 "",
                 42,
                 "2026-12-18 08:47:30.889342093+00:00",
-                format!("[\"file://{}\"]", project_root.display())
+                workspace_uris_json(project_root)
             ],
         )
         .unwrap();
@@ -771,7 +783,7 @@ mod tests {
                     "",
                     12,
                     "2026-12-18 09:00:00.123456789+00:00",
-                    format!("[\"file://{}\"]", project_root.display())
+                    workspace_uris_json(project_root)
                 ],
             )
             .unwrap();

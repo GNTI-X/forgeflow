@@ -286,12 +286,20 @@ forgeflow handoff --json                            # structured output for tool
 ## Context indexer (optional ONNX embeddings, zero Ollama)
 
 - **Default build**: deterministic feature-hash embeddings paired with SQLite FTS5 BM25 for instant offline hybrid search — no model download, no daemon.
-- **`--features onnx` build**: in-process EmbeddingGemma 2 ONNX runtime via `ort` + `tokenizers` + `hf-hub` (model downloaded and cached on first use; no Ollama/Python). `text-only` uses the 270M q4 model (~175 MB); `multimodal` uses the 440M text+image model.
+- **`--features onnx` build**: in-process EmbeddingGemma 2 ONNX runtime via `ort` + `tokenizers` + `hf-hub` (no Ollama/Python). Auto mode picks **q8** — near-fp32 retrieval quality, CPU-friendly, and under 1 GB:
+  - `text-only`: tokenizer + text model ≈ **347 MB** (q8)
+  - `multimodal`: adds the vision encoder ≈ **542 MB** total (q8); the audio encoder (~340 MB–1.2 GB) is never downloaded
+- **Size limits and existing-model reuse**:
+  - `FORGEFLOW_EMBEDDING_PRECISION=q8|q4|fp16|fp32` overrides precision. Opting into a heavier format automatically downgrades (`fp32 → fp16 → q8 → q4`) to fit the budget; fp32 needs `FORGEFLOW_EMBEDDING_MAX_MB=3000`.
+  - `FORGEFLOW_EMBEDDING_MAX_MB` sets the download budget in MB (default **1024**, clamped to 3072). Models over budget are never fetched; `forgeflow doctor` shows the planned download, budget, and cache state.
+  - Before any network call, ForgeFlow looks for a complete local copy in `FORGEFLOW_EMBEDDING_MODEL_DIR` (flat directory or Hugging Face `onnx/...` layout) and in the Hugging Face cache (`HF_HUB_CACHE` / `HF_HOME` / `~/.cache/huggingface/hub`). Existing files are reused; `HF_HUB_OFFLINE=1` or `FORGEFLOW_EMBEDDING_OFFLINE=1` forbids downloads entirely.
+  - If EmbeddingGemma 2 is unavailable or over budget, ForgeFlow prints a clear warning and falls back to the local hash + FTS5 embedder.
+- **How it runs**: text is truncated to 8,192 tokens, embedded with the official task prompts (`task: search result | query:` / `task: code retrieval | query:` for code searches, `title: … | text: …` for documents), MRL-truncated to `embedding_dim`, and L2-normalized. Images in `multimodal` mode are resized/patchified like the Gemma 4 image processor, run through the vision encoder, and injected as soft tokens; if a single image fails, ForgeFlow logs a warning and embeds its filename instead.
 - **Indexer modes**: `--indexer disabled|text-only|multimodal`.
 - **Incremental only**: files are hashed with BLAKE3; modified/new files are re-embedded, deleted paths pruned, unchanged files skipped.
 - **What gets indexed**: `.workflow/`, `AGENTS.md`, `docs/`, `design.md` — small, high-signal project context, not source code.
 
-> Note: the prebuilt release binary is built without `--features onnx` (hash + FTS5 fallback). Build from source with `--features onnx` for EmbeddingGemma 2 inference.
+> Note: the prebuilt release binary is built without `--features onnx` (hash + FTS5 fallback). Build from source with `--features onnx` for EmbeddingGemma 2 inference. Check model readiness with `forgeflow doctor`.
 
 ---
 
@@ -409,7 +417,7 @@ cargo build --release --package forgeflow --features onnx
 sh scripts/check-versions.sh
 ```
 
-Requires Rust 1.88+ (stable; `rust-toolchain.toml` pins channel and components). `ort`/`ort-sys` are pinned to `=2.0.0-rc.9` in `Cargo.lock` / `crates/indexer/Cargo.toml` so the `onnx` feature compiles reliably.
+Requires Rust 1.88+ (stable; `rust-toolchain.toml` pins channel and components). `ort`/`ort-sys` are pinned to `=2.0.0-rc.13` in `Cargo.lock` / `crates/indexer/Cargo.toml` so the `onnx` feature compiles reliably.
 
 ## Contributing & community
 

@@ -523,6 +523,47 @@ fn cmd_doctor(root: &Path) -> Result<()> {
         issues += 1;
     }
 
+    let emb = forgeflow_indexer::embedder::embedding_model_status(cfg.indexer_mode);
+    if emb.mode == "disabled" {
+        println!(
+            "• Context indexer disabled (enable with `forgeflow init --indexer text-only|multimodal`)"
+        );
+    } else if emb.cached {
+        println!(
+            "{} EmbeddingGemma 2 ready ({} {}, ~{} MB, cached at {})",
+            "✓".green(),
+            emb.mode,
+            emb.precision,
+            emb.download_mb,
+            emb.cache_dir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        );
+    } else {
+        println!(
+            "{} EmbeddingGemma 2 model not cached yet ({} {}, ~{} MB download within {} MB budget; will fetch on next index)",
+            "!".yellow().bold(),
+            emb.mode,
+            emb.precision,
+            emb.download_mb,
+            emb.max_download_mb
+        );
+        if !emb.fits_budget() {
+            println!(
+                "  ! Planned download exceeds the budget — raise FORGEFLOW_EMBEDDING_MAX_MB or reuse a local copy via FORGEFLOW_EMBEDDING_MODEL_DIR"
+            );
+        }
+    }
+    if emb.mode != "disabled" && !emb.runtime_available {
+        println!(
+            "  • This binary was built without `--features onnx`; using the local hash + FTS5 embedder"
+        );
+    }
+    if let Some(note) = &emb.note {
+        println!("  • {note}");
+    }
+
     if issues == 0 {
         println!("\nAll ForgeFlow checks passed.");
     }
