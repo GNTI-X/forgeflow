@@ -1,0 +1,27 @@
+{
+  "name": "forgeflow",
+  "version": "0.1.0",
+  "description": "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board & EmbeddingGemma 2 context indexer (native Rust binary).",
+  "license": "MIT",
+  "bin": {
+    "forgeflow": "./bin/forgeflow.js"
+  },
+  "files": [
+    "bin/forgeflow.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "opencode",
+    "claude-code",
+    "antigravity",
+    "cursor",
+    "mcp",
+    "skills",
+    "embeddinggemma"
+  ]
+}

@@ -1,0 +1,37 @@
+[package]
+name = "forgeflow-indexer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sub-second BLAKE3 incremental context indexer, EmbeddingGemma 2 ONNX runtime, SQLite vector/FTS5 store, and MCP stdio server."
+
+[features]
+default = []
+# Enable in-process EmbeddingGemma 2 ONNX inference (no Ollama required)
+onnx = [
+    "dep:ort",
+    "dep:tokenizers",
+    "dep:hf-hub",
+    "dep:ndarray",
+    "dep:image",
+]
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+chrono.workspace = true
+forgeflow-core = { path = "../core" }
+ignore.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Optional in-process EmbeddingGemma 2 ONNX dependencies
+ort = { version = "=2.0.0-rc.9", optional = true }
+tokenizers = { version = "0.20", default-features = false, features = ["onig"], optional = true }
+hf-hub = { version = "0.3", optional = true }
+ndarray = { version = "0.16", optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
