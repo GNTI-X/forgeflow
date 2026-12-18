@@ -1,12 +1,17 @@
 ---
 name: check
-description: Verify a change before merge in two modes: /check verify runs the real app against acceptance criteria; /check review performs a fresh-eyes senior code review (ideally on a second model) and writes findings to .workflow/reviews/.
+description: Verify a change before merge in two modes: /check verify runs the real app against acceptance criteria; /check review performs a fresh-eyes senior architectural review and writes findings to .workflow/reviews/.
 ---
 # /check — Live Verification & Fresh-Eyes Code Review
 
 ## Modes
 - **`/check verify`**: Proves the feature actually works in the running application against its build spec acceptance criteria.
-- **`/check review`**: Performs a read-only senior architectural & security review (ideally in a fresh session or second model) and writes findings sorted worst-first into `.workflow/reviews/NNN-review.md`.
+- **`/check review`**: Performs a read-only senior architectural review (ideally in a fresh session or second model) and writes findings sorted worst-first into `.workflow/reviews/NNN-review.md`.
+
+## Security Handoff
+- `/check review` is the general senior review, not the dedicated vulnerability audit. When a change crosses a trust boundary (auth, input parsing, file/network access, secrets, permissions, payments, or tenant data), invoke `/security-audit` in **diff review** mode after `/test` and before `/document`/merge.
+- For GA or a release, run `/security-audit` in **full audit** mode first to establish a baseline; later changes use its diff review against that baseline.
+- Keep security reports, baselines, and sensitive review notes under `.workflow/security/` or `.workflow/reviews/`. Both directories are gitignored and must never be committed or published.
 
 ## `/check verify` Steps
 1. Read the feature's build spec acceptance criteria and `AGENTS.md` invariants.

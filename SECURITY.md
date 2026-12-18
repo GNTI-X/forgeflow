@@ -48,6 +48,12 @@ Out of scope:
 - The optional `desktop/` dashboard's upstream framework (`anomalyco/rune`) — report upstream unless ForgeFlow's integration is at fault
 - Missing hardening that has no realistic security impact
 
+## Security audit skill and private findings
+
+ForgeFlow bundles Cloudflare's MIT-licensed `security-audit` skill as `/security-audit`. It is a merge/release gate: use diff-review mode for a feature or PR, and a full audit before GA/releases or when explicitly requested.
+
+Audit output is private by design. `forgeflow init` and `forgeflow upgrade` create `.workflow/.gitignore` containing `security/` and `reviews/`; keep reports, baselines, SARIF/JSON artifacts, and sensitive review notes under `.workflow/security/` or `.workflow/reviews/`. Never commit them, attach them to a public issue or pull request, or paste them into release notes. If you believe a finding affects ForgeFlow itself, report it through the private advisory link above.
+
 ## Safe harbor
 
 We welcome good-faith security research. We will not pursue legal action or ask GitHub to take action against researchers who:

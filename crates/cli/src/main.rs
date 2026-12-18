@@ -7,12 +7,13 @@ use forgeflow_core::agents_md::{
     count_agents_md_lines, inject_agents_md, is_brownfield, MANAGED_START,
 };
 use forgeflow_core::board::{build_board_state, write_static_board};
+use forgeflow_core::browser::{board_url, ensure_live_board, open_in_browser};
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
 use forgeflow_core::registry::ProjectRegistry;
 use forgeflow_core::tracker::{
     active_md_path, append_event, create_plan_file, init_workflow_dirs, load_projected_items,
-    next_feature_id, sync_active_md, TrackerEvent,
+    next_feature_id, sync_active_md, TrackerEvent, WORKFLOW_IGNORE_ENTRIES,
 };
 use forgeflow_indexer::embedder::build_embedder;
 use forgeflow_indexer::mcp::run_mcp_stdio;
@@ -100,6 +101,9 @@ enum Commands {
         /// Serve live HTTP board instead of only writing static .workflow/board.html
         #[arg(long)]
         serve: bool,
+        /// Start the live board in the background (if needed) and open it in the default browser
+        #[arg(long)]
+        open: bool,
         /// Port for live HTTP board
         #[arg(long, default_value_t = 4321)]
         port: u16,
@@ -206,7 +210,7 @@ fn main() -> Result<()> {
         Commands::Doctor => cmd_doctor(&root),
         Commands::Upgrade => cmd_upgrade(&root),
         Commands::Track { action } => cmd_track(&root, action),
-        Commands::Board { serve, port } => cmd_board(&root, serve, port),
+        Commands::Board { serve, open, port } => cmd_board(&root, serve, open, port),
         Commands::Index {
             quiet,
             changed_only: _,
@@ -431,6 +435,24 @@ fn cmd_doctor(root: &Path) -> Result<()> {
         issues += 1;
     }
 
+    let wf_ignore = fs::read_to_string(root.join(".workflow/.gitignore")).unwrap_or_default();
+    let wf_ignore_lines: Vec<&str> = wf_ignore.lines().map(str::trim).collect();
+    let private_ignored = WORKFLOW_IGNORE_ENTRIES
+        .iter()
+        .all(|entry| wf_ignore_lines.contains(entry));
+    if private_ignored {
+        println!(
+            "{} Private security/review findings are gitignored (.workflow/.gitignore)",
+            "✓".green()
+        );
+    } else {
+        println!(
+            "{} Private findings may not be ignored — run `forgeflow upgrade` to refresh .workflow/.gitignore",
+            "!".yellow().bold()
+        );
+        issues += 1;
+    }
+
     if active_lines <= cfg.active_md_max_lines {
         println!(
             "{} .workflow/ACTIVE.md capped cleanly ({active_lines} / {})",
@@ -464,6 +486,7 @@ fn cmd_upgrade(root: &Path) -> Result<()> {
         agents
     };
 
+    init_workflow_dirs(root)?;
     install_skills(root, &agents, false, true)?;
     let mcp_report = install_mcp_configs(root, &agents, false)?;
     inject_agents_md(root, cfg.agents_md_budget, true)?;
@@ -471,7 +494,7 @@ fn cmd_upgrade(root: &Path) -> Result<()> {
     write_static_board(root, &cfg)?;
     let _ = ProjectRegistry::register_project(root, &cfg);
     println!(
-        "{} Upgraded ForgeFlow skills, hooks, MCP configs ({} written), AGENTS.md block, ACTIVE.md, and board.html.",
+        "{} Upgraded ForgeFlow skills, hooks, MCP configs ({} written), AGENTS.md block, ACTIVE.md, private findings ignore, and board.html.",
         "✓".green(),
         mcp_report.written()
     );
@@ -647,49 +670,99 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
     Ok(())
 }
 
-fn cmd_board(root: &Path, serve: bool, port: u16) -> Result<()> {
+fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
+    if port == 0 {
+        anyhow::bail!("Port must be between 1 and 65535");
+    }
     let cfg = ProjectConfig::load(root)?;
     let html_path = write_static_board(root, &cfg)?;
-    if !serve {
+    if !serve && !open {
         println!(
             "{} Notice Board written to {}",
             "✓".green(),
             html_path.display()
         );
         println!(
-            "  Open it directly in your browser or run `forgeflow board --serve` for live updates."
+            "  Open it in your browser with `forgeflow board --open`, or run `forgeflow board --serve` for live updates."
         );
         return Ok(());
     }
 
-    let addr = format!("127.0.0.1:{port}");
-    let server = tiny_http::Server::http(&addr)
-        .map_err(|e| anyhow::anyhow!("Failed to bind {addr}: {e}"))?;
-    println!(
-        "{} ForgeFlow Notice Board live at http://{addr}",
-        "✓".green().bold()
-    );
+    if serve {
+        let addr = format!("127.0.0.1:{port}");
+        let server = tiny_http::Server::http(&addr)
+            .map_err(|e| anyhow::anyhow!("Failed to bind {addr}: {e}"))?;
+        let url = board_url(port);
+        println!(
+            "{} ForgeFlow Notice Board live at {}",
+            "✓".green().bold(),
+            url
+        );
+        if open {
+            match open_in_browser(&url) {
+                Ok(_) => println!("  Opened in the default browser."),
+                Err(e) => println!(
+                    "  {} Could not open browser automatically: {e}",
+                    "!".yellow()
+                ),
+            }
+        }
 
-    for request in server.incoming_requests() {
-        let url = request.url().to_string();
-        let (body, content_type) = match url.as_str() {
-            "/api/state" => {
-                let state = build_board_state(root, &cfg)?;
-                (serde_json::to_string(&state)?, "application/json")
+        for request in server.incoming_requests() {
+            let req_url = request.url().to_string();
+            let (body, content_type) = match req_url.as_str() {
+                "/api/state" => {
+                    let state = build_board_state(root, &cfg)?;
+                    (serde_json::to_string(&state)?, "application/json")
+                }
+                "/board-data.js" => {
+                    let state = build_board_state(root, &cfg)?;
+                    (
+                        format!(
+                            "window.__FORGEFLOW_DATA__ = {};\n",
+                            serde_json::to_string(&state)?
+                        ),
+                        "application/javascript; charset=utf-8",
+                    )
+                }
+                _ => (
+                    fs::read_to_string(&html_path).unwrap_or_default(),
+                    "text/html; charset=utf-8",
+                ),
+            };
+            let header =
+                tiny_http::Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes())
+                    .unwrap();
+            let _ = request.respond(tiny_http::Response::from_string(body).with_header(header));
+        }
+        return Ok(());
+    }
+
+    let live = ensure_live_board(root, port)?;
+    match open_in_browser(&live.url) {
+        Ok(launch) => {
+            println!(
+                "{} Opened ForgeFlow Notice Board in the default browser at {}",
+                "✓".green().bold(),
+                live.url
+            );
+            if live.started {
+                println!("  Live server started in the background (port {port}).");
+            } else {
+                println!("  Reusing the live server already running on port {port}.");
             }
-            "/board-data.js" => {
-                let data =
-                    fs::read_to_string(root.join(".workflow/board-data.js")).unwrap_or_default();
-                (data, "application/javascript; charset=utf-8")
-            }
-            _ => (
-                fs::read_to_string(&html_path).unwrap_or_default(),
-                "text/html; charset=utf-8",
-            ),
-        };
-        let header =
-            tiny_http::Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes()).unwrap();
-        let _ = request.respond(tiny_http::Response::from_string(body).with_header(header));
+            println!(
+                "  Browser command: {} (pid {})",
+                launch.program,
+                launch.pid.unwrap_or_default()
+            );
+        }
+        Err(e) => {
+            return Err(e.context(format!(
+                "Live Notice Board is running at {}, but the browser could not be opened automatically",
+                live.url
+            )));
+        }
     }
     Ok(())
 }

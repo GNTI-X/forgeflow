@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `forgeflow board --open` starts/reuses the live Notice Board server in the background and opens it in the default browser; `board --serve --open` opens the browser in foreground mode.
+- New `board_open` MCP tool so agents can immediately show the user the Notice Board/status report in their browser when asked ("show me what is going on").
+- `FORGEFLOW_BROWSER` override and headless-safe URL fallback for browser launching; live `/board-data.js` is now generated dynamically.
+- Bundled Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill as `/security-audit`, installed recursively with all companion references and Node.js helper scripts.
+- Security gate in the phase workflow: diff review after `/test` and `/check review`, before `/document`/merge; full audit before GA/releases or on explicit request.
+- `forgeflow init` / `upgrade` now create `.workflow/security/` and `.workflow/.gitignore`, keeping security reports, baselines, review findings, index state, and board data out of git; `forgeflow doctor` verifies the private-findings ignore rules.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

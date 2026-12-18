@@ -19,10 +19,10 @@ Turn a vague idea or upcoming feature slice into a coarse, ordered plan stored i
 2. **Clarify before writing**:
    - Ask 2–4 concise multiple-choice questions (recommended option first) if target users, core slices, or boundaries are ambiguous.
 3. **Select Workflow Depth** (overrideable per feature):
-   - `Prototype`: `/develop` self-checked (throwaway work).
-   - `Alpha`: `/develop` -> `/check verify` (internal proof against real app).
-   - `Beta`: adds `/test` (automated regression suite).
-   - `GA`: adds fresh-model `/check review` and `/document`.
+   - `Prototype`: `/develop` self-checked (throwaway work; `/security-audit` optional).
+   - `Alpha`: `/develop` -> `/check verify` (internal proof against real app; run `/security-audit` when the change touches auth, input, files, network, or secrets).
+   - `Beta`: adds `/test` and a `/security-audit` diff review before merge.
+   - `GA`: adds a full `/security-audit` baseline before release, fresh-model `/check review`, and `/document`; every change gets a `/security-audit` diff review.
 4. **Write & Sync**:
    - Update `.workflow/scope/scope.md` with ordered slices, explicit Out of Scope items, and acceptance outcomes.
    - Log new planned features via `forgeflow track add` (or MCP `tracker_log`) so `.workflow/ACTIVE.md` and `board.html` update automatically.
