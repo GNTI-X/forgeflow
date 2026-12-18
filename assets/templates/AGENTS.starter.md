@@ -29,6 +29,7 @@ Never assume framework APIs from memory. Check exact pinned versions in project 
 3. **Idempotency**: Paid or side-effecting operations require a unique idempotency key so retries/double-clicks never double-execute.
 4. **Forward-Only Status**: Job/order state machines only transition forward (`queued -> running -> succeeded | failed`).
 5. **Secrets**: Never hardcode or commit credentials; load exclusively from environment variables.
+6. **Private Findings**: Security audit reports, baselines, SARIF/JSON artifacts, and review findings stay in `.workflow/security/` or `.workflow/reviews/` (both gitignored). Never commit or publish them.
 
 ## Reporting Format (After Every `/develop`)
 Always report: **Done** | **Verified** | **Design** (principle + invariants touched) | **Spent** (API/AI cost) | **Test Yourself** | **Notes / Proposed AGENTS.md Updates**.

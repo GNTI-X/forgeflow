@@ -55,6 +55,8 @@ sh scripts/check-versions.sh
 (cd npm && npm pack --dry-run)
 ```
 
+For security-sensitive changes, run `/security-audit` (diff-review mode) before opening the PR. Keep all reports and baselines under `.workflow/security/`; they are gitignored and must never be committed.
+
 If you changed installer scripts, also check their syntax:
 
 ```bash
@@ -74,6 +76,8 @@ sh -n scripts/bump-version.sh
   - Keep `desktop/` decoupled from the core CLI.
 - Update `README.md` and `CHANGELOG.md` (`[Unreleased]` section) for user-visible changes.
 - Do not commit secrets, API keys, or build artifacts.
+- Never commit `.workflow/security/` or `.workflow/reviews/`; security findings, baselines, SARIF/JSON artifacts, and sensitive review notes stay local.
+- The bundled `security-audit` skill is vendored from Cloudflare under MIT. Keep `assets/skills/security-audit/LICENSE` and `THIRD_PARTY_NOTICES.md` in sync if you update it.
 - Use clear commit messages; Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`) are appreciated.
 
 ## Adding or changing an agent integration

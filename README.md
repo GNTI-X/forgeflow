@@ -13,7 +13,7 @@ ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a ne
 ```mermaid
 flowchart LR
   subgraph Setup["forgeflow init / forgeflow connect"]
-    A[Detect agents] --> B[Install 9 phase skills]
+    A[Detect agents] --> B[Install 10 phase skills]
     A --> C[Inject AGENTS.md managed block]
     A --> D[Wire MCP + hooks per agent]
     A --> E[Create .workflow/ state]
@@ -35,7 +35,7 @@ flowchart LR
 ### The cross-session memory loop
 
 1. **Bootstrap**: every session's `AGENTS.md` tells the agent to read `AGENTS.md` + `.workflow/ACTIVE.md` first. `ACTIVE.md` is a bounded rolling window (≤120 lines) of active work, recently shipped items, and the next step — no matter how large the tracker grows.
-2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/document` → `/sync`; `/debug` for bugs).
+2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs).
 3. **Record**: state transitions are appended to `.workflow/tracker.jsonl` (`forgeflow track add` / `update`), with a per-feature spec scaffolded under `.workflow/plans/NNN-slug.md`.
 4. **Recall**: when an agent needs a past decision, it runs `forgeflow search "<query>"` or calls the `context_search` MCP tool instead of loading raw logs into context.
 5. **Share**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`.
@@ -53,6 +53,9 @@ AGENTS.md                       # your context + managed ForgeFlow block (≤170
   board.html                    # zero-build static Notice Board
   board-data.js                 # generated board data (gitignored)
   index.db                      # BLAKE3 incremental index (gitignored)
+  security/                     # private security audit findings (gitignored)
+  reviews/                      # private review findings (gitignored)
+  .gitignore                    # protects local runtime state and private findings
 ```
 
 ---
@@ -178,8 +181,9 @@ args = ["mcp"]
 | `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
 | `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
 | `project_status` | Compact project health: depth, active/shipped counts, line budgets |
+| `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser |
 
-If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`.
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, and `forgeflow board --open` for the browser view.
 
 ---
 
@@ -192,7 +196,8 @@ forgeflow track add "Billing idempotency" --phase architect --agent opencode
 forgeflow track update F-001 --phase develop --status in_progress --notes "API done"
 forgeflow track list --phase develop
 forgeflow track sync                      # regenerate ACTIVE.md + board-data.js + registry
-forgeflow board --serve                    # live Notice Board at http://127.0.0.1:4321
+forgeflow board --open                    # start/reuse live board + open it in the browser
+forgeflow board --serve                    # foreground live Notice Board at http://127.0.0.1:4321
 forgeflow index                           # BLAKE3 incremental re-index
 forgeflow search "idempotency credits"    # hybrid semantic + FTS5 recall
 forgeflow upgrade                         # refresh skills, hooks, MCP configs, AGENTS.md, board
@@ -201,7 +206,7 @@ forgeflow projects                        # all tracked projects on this machine
 
 ### Phase skills
 
-Installed as `SKILL.md` workflows into each agent's skills directory:
+Installed as complete skill directories into each agent's skills directory (the security audit ships its companion reference files and Node.js helper scripts too):
 
 | Skill | Purpose |
 | --- | --- |
@@ -211,9 +216,20 @@ Installed as `SKILL.md` workflows into each agent's skills directory:
 | `/develop` | Implement the approved plan and log progress in the tracker |
 | `/check` | Review/verify against the plan and acceptance criteria |
 | `/test` | Run/add targeted tests and verify behavior |
+| `/security-audit` | Security gate: diff-review a feature/PR; full audit before GA/releases. Findings stay in the gitignored `.workflow/security/` |
 | `/document` | Update docs, plans, and context truths |
 | `/sync` | Reconcile `AGENTS.md`, `ACTIVE.md`, specs, and incrementally re-index |
 | `/debug` | Systematic bug investigation and fix loop |
+
+### Where the security audit fits
+
+`/security-audit` is a **merge and release gate**, not the early codebase reconnaissance that `/audit` performs:
+
+- **Feature/PR change**: run `/security-audit` in **diff-review** mode after `/test` and `/check review`, before `/document` and merge. It reviews only the change, in one bounded read-only pass.
+- **GA / release / large feature**: run a **full audit** to establish a baseline, then use diff review against that baseline for later changes. Six-phase audits are available when you explicitly need sandboxed reproduction or a coverage ledger.
+- **Findings are private**: ForgeFlow creates `.workflow/.gitignore` with `security/` and `reviews/`, so reports, baselines, SARIF/JSON files, and sensitive review notes are never committed. `forgeflow doctor` verifies the ignore rules. Only record that an audit ran and its non-sensitive outcome in the tracker.
+
+The bundled skill is Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill, pinned and vendored with its license and a small ForgeFlow integration note; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -232,7 +248,9 @@ Installed as `SKILL.md` workflows into each agent's skills directory:
 ## Notice Board and desktop dashboard
 
 - **Static board**: `.workflow/board.html` is generated on `init`, `track`, `sync`, and `upgrade` — zero build step, no dependencies.
-- **Live server**: `forgeflow board --serve --port 4321` serves the board plus `/api/state` and `/board-data.js`.
+- **Agent-triggered browser view**: `forgeflow board --open` (or the `board_open` MCP tool) refreshes board data, starts/reuses a background live server, and opens the Notice Board/status report in the default browser. Use it whenever a user asks to "show me the board", "open the dashboard", or "see what is going on".
+- **Live server**: `forgeflow board --serve --port 4321` (add `--open` to also launch the browser) serves the board plus `/api/state` and dynamic `/board-data.js`.
+- **Environment override**: set `FORGEFLOW_BROWSER=firefox` (or another launcher) to control which browser command receives the URL. On headless machines the CLI prints the live URL instead of failing silently.
 - **Optional desktop app** (`desktop/`, built on [`anomalyco/rune`](https://github.com/anomalyco/rune)): reads `~/.config/forgeflow/projects.json` to monitor all registered projects, Kanban phases, and line budgets in one native dashboard. Kept separate so the CLI stays tiny and SSH-friendly.
 
 ```bash
@@ -255,7 +273,7 @@ cd desktop && cargo run
 | `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
 | `forgeflow track list` | List projected items, optionally `--phase` |
 | `forgeflow track sync` | Regenerate `ACTIVE.md`, `board-data.js`, project registry |
-| `forgeflow board [--serve] [--port N]` | Write static board or serve live HTTP board |
+| `forgeflow board [--open] [--serve] [--port N]` | Write static board, open the live board in the browser (background server), or serve live HTTP in the foreground |
 | `forgeflow index [--quiet]` | BLAKE3 incremental re-index |
 | `forgeflow search <query> [--limit N] [--code]` | Hybrid search across indexed context |
 | `forgeflow projects` | List all ForgeFlow projects registered on this machine |
@@ -271,7 +289,7 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 | `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation |
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
-| `assets/` | Canonical `SKILL.md` workflows, `AGENTS.md` templates, hooks, `board.html` |
+| `assets/` | Canonical `SKILL.md` workflows, the vendored Cloudflare `security-audit` skill, `AGENTS.md` templates, hooks, `board.html` |
 | `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard (excluded from default workspace build) |
 | `npm/` | Thin `npx` launcher for the prebuilt binary |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |
@@ -319,3 +337,5 @@ Requires Rust 1.88+ (stable; `rust-toolchain.toml` pins channel and components).
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The bundled `security-audit` skill is MIT-licensed by Cloudflare, Inc.; its license and pinned source are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `assets/skills/security-audit/LICENSE`.

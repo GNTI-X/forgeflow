@@ -4,7 +4,9 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
 
 ## Maintainer checklist
 
-1. **Ensure `main` is green** (CI: fmt, clippy, tests, version/packaging).
+1. **Ensure `main` is green** (CI: fmt, clippy, tests, version/packaging), then run the pre-release security gate:
+   - Run `/security-audit` in full-audit mode; fix or explicitly accept every confirmed finding before tagging.
+   - Keep the report, findings, and baseline under `.workflow/security/` (gitignored). Never attach audit artifacts to the release or paste them into public release notes.
 2. **Bump the version** (updates `Cargo.toml`, `npm/package.json`, and `Cargo.lock`):
    ```bash
    sh scripts/bump-version.sh 0.2.0

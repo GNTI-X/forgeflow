@@ -32,12 +32,63 @@ pub fn plans_dir(root: &Path) -> PathBuf {
     root.join(".workflow").join("plans")
 }
 
+const WORKFLOW_IGNORE_HEADER: &str =
+    "# ForgeFlow local runtime state and private findings — never commit";
+/// Files under `.workflow/` that must stay local. In particular, security audit
+/// reports, baselines, and review findings must never be published with the repo.
+pub const WORKFLOW_IGNORE_ENTRIES: &[&str] = &[
+    "index.db",
+    "index.db-*",
+    "board-data.js",
+    "security/",
+    "reviews/",
+];
+
+/// Ensure `.workflow/.gitignore` protects private findings and generated runtime
+/// files without modifying the repository's root `.gitignore` or clobbering
+/// user-authored lines. Idempotent.
+pub fn ensure_workflow_gitignore(root: &Path) -> Result<PathBuf> {
+    let wf = root.join(".workflow");
+    fs::create_dir_all(&wf)?;
+    let path = wf.join(".gitignore");
+    let existing = if path.exists() {
+        fs::read_to_string(&path)?
+    } else {
+        String::new()
+    };
+
+    let present: Vec<&str> = existing.lines().map(str::trim).collect();
+    let missing: Vec<&str> = WORKFLOW_IGNORE_ENTRIES
+        .iter()
+        .copied()
+        .filter(|entry| !present.contains(entry))
+        .collect();
+    if missing.is_empty() {
+        return Ok(path);
+    }
+
+    let mut updated = existing.trim_end().to_string();
+    if !updated.is_empty() {
+        updated.push_str("\n\n");
+    }
+    updated.push_str(WORKFLOW_IGNORE_HEADER);
+    updated.push('\n');
+    for entry in missing {
+        updated.push_str(entry);
+        updated.push('\n');
+    }
+    fs::write(&path, updated)?;
+    Ok(path)
+}
+
 pub fn init_workflow_dirs(root: &Path) -> Result<()> {
     let wf = root.join(".workflow");
     fs::create_dir_all(wf.join("scope"))?;
     fs::create_dir_all(wf.join("plans"))?;
     fs::create_dir_all(wf.join("reviews"))?;
+    fs::create_dir_all(wf.join("security"))?;
     fs::create_dir_all(wf.join("releases"))?;
+    ensure_workflow_gitignore(root)?;
 
     let plan_tpl = wf.join("plans").join("template.md");
     if !plan_tpl.exists() {
@@ -242,6 +293,45 @@ pub fn sync_active_md(root: &Path, cfg: &ProjectConfig) -> Result<String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn workflow_gitignore_protects_private_findings_and_preserves_user_lines() {
+        let dir = tempdir().unwrap();
+        init_workflow_dirs(dir.path()).unwrap();
+
+        assert!(dir.path().join(".workflow/security").is_dir());
+        assert!(dir.path().join(".workflow/reviews").is_dir());
+        let ignore_path = dir.path().join(".workflow/.gitignore");
+        let first = fs::read_to_string(&ignore_path).unwrap();
+        for entry in ["index.db", "board-data.js", "security/", "reviews/"] {
+            assert!(
+                first.lines().any(|line| line.trim() == entry),
+                "missing {entry}"
+            );
+        }
+
+        // Re-running is idempotent.
+        ensure_workflow_gitignore(dir.path()).unwrap();
+        assert_eq!(fs::read_to_string(&ignore_path).unwrap(), first);
+
+        // Existing user-authored lines survive and missing protections are appended once.
+        let custom_dir = tempdir().unwrap();
+        fs::create_dir_all(custom_dir.path().join(".workflow")).unwrap();
+        fs::write(
+            custom_dir.path().join(".workflow/.gitignore"),
+            "custom.tmp\n",
+        )
+        .unwrap();
+        ensure_workflow_gitignore(custom_dir.path()).unwrap();
+        let merged = fs::read_to_string(custom_dir.path().join(".workflow/.gitignore")).unwrap();
+        assert!(merged.starts_with("custom.tmp\n"));
+        assert_eq!(merged.matches("\nsecurity/\n").count(), 1);
+        ensure_workflow_gitignore(custom_dir.path()).unwrap();
+        assert_eq!(
+            fs::read_to_string(custom_dir.path().join(".workflow/.gitignore")).unwrap(),
+            merged
+        );
+    }
 
     #[test]
     fn active_md_stays_capped_with_thousands_of_tracker_events() {
