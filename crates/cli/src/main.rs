@@ -7,8 +7,12 @@ use forgeflow_core::agents_md::{
     count_agents_md_lines, inject_agents_md, is_brownfield, MANAGED_START,
 };
 use forgeflow_core::board::{build_board_state, write_static_board};
-use forgeflow_core::browser::{board_url, ensure_live_board, open_in_browser};
+use forgeflow_core::browser::{board_deep_url, board_url, ensure_live_board, open_in_browser};
+use forgeflow_core::comments::{
+    add_comment, list_comments, open_comment_count, reply_to_comment, set_comment_status,
+};
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
+use forgeflow_core::context::{discover_context_files, read_context_file};
 use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
 use forgeflow_core::registry::ProjectRegistry;
@@ -19,8 +23,10 @@ use forgeflow_core::tracker::{
 use forgeflow_indexer::embedder::build_embedder;
 use forgeflow_indexer::mcp::run_mcp_stdio;
 use forgeflow_indexer::store::ContextIndex;
+use serde_json::json;
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -108,6 +114,25 @@ enum Commands {
         /// Port for live HTTP board
         #[arg(long, default_value_t = 4321)]
         port: u16,
+        /// Deep-link to the Context tab and open this context file (e.g. docs/ARCHITECTURE.md)
+        #[arg(long)]
+        file: Option<String>,
+        /// Deep-link to the board and open this tracker item drawer (e.g. F-001)
+        #[arg(long)]
+        item: Option<String>,
+        /// Deep-link to a tab: board | context | history
+        #[arg(long)]
+        tab: Option<String>,
+    },
+    /// List or show discoverable project context files (same set as the board & desktop)
+    Context {
+        #[command(subcommand)]
+        action: ContextAction,
+    },
+    /// Manage the local highlight-to-agent comment backlog inbox
+    Comments {
+        #[command(subcommand)]
+        action: CommentsAction,
     },
     /// Incrementally index context files (.workflow/, AGENTS.md, docs/) using BLAKE3 hashing
     Index {
@@ -148,6 +173,72 @@ enum Commands {
         /// Include recent sessions from other projects too
         #[arg(long)]
         all_projects: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ContextAction {
+    /// List discoverable context files with kind, size, and line counts
+    List {
+        /// Emit JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print one context file by repository-relative path
+    Show {
+        /// Repository-relative path from `forgeflow context list`
+        path: String,
+        /// Emit JSON with metadata + content
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CommentsAction {
+    /// List comments in the local backlog inbox
+    List {
+        /// open | resolved | all
+        #[arg(long, default_value = "all")]
+        status: String,
+        /// Filter to a context file path
+        #[arg(long)]
+        file: Option<String>,
+        #[arg(long)]
+        limit: Option<usize>,
+        /// Emit JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a highlight-to-agent comment anchored to a passage in a context file
+    Add {
+        /// Context file path (from `forgeflow context list`)
+        file: String,
+        /// Verbatim highlighted passage
+        #[arg(long)]
+        quote: String,
+        /// Comment / question for agents
+        #[arg(long)]
+        body: String,
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// Reply to a comment and optionally resolve it
+    Reply {
+        id: String,
+        #[arg(long)]
+        body: String,
+        #[arg(long)]
+        author: Option<String>,
+        /// Mark resolved at the same time
+        #[arg(long)]
+        resolve: bool,
+    },
+    /// Move a comment between open and resolved
+    Resolve {
+        id: String,
+        #[arg(long, default_value = "resolved")]
+        status: String,
     },
 }
 
@@ -229,7 +320,16 @@ fn main() -> Result<()> {
         Commands::Doctor => cmd_doctor(&root),
         Commands::Upgrade => cmd_upgrade(&root),
         Commands::Track { action } => cmd_track(&root, action),
-        Commands::Board { serve, open, port } => cmd_board(&root, serve, open, port),
+        Commands::Board {
+            serve,
+            open,
+            port,
+            file,
+            item,
+            tab,
+        } => cmd_board(&root, serve, open, port, file, item, tab),
+        Commands::Context { action } => cmd_context(&root, action),
+        Commands::Comments { action } => cmd_comments(&root, action),
         Commands::Index {
             quiet,
             changed_only: _,
@@ -767,11 +867,256 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
     Ok(())
 }
 
-fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hi = (bytes[i + 1] as char).to_digit(16);
+                let lo = (bytes[i + 2] as char).to_digit(16);
+                if let (Some(hi), Some(lo)) = (hi, lo) {
+                    out.push((hi * 16 + lo) as u8);
+                    i += 3;
+                } else {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if k == key {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+fn board_response(
+    root: &Path,
+    cfg: &ProjectConfig,
+    html_path: &Path,
+    method: &str,
+    path: &str,
+    query: &str,
+    body: &str,
+    content_type: &str,
+) -> (u16, String, &'static str) {
+    let out: Result<(u16, String, &'static str)> = (|| match (method, path) {
+        ("GET" | "HEAD", "/api/state") => {
+            let state = build_board_state(root, cfg)?;
+            Ok((
+                200,
+                serde_json::to_string(&state)?,
+                "application/json; charset=utf-8",
+            ))
+        }
+        ("GET" | "HEAD", "/api/context") => {
+            let target = query_param(query, "path")
+                .ok_or_else(|| anyhow::anyhow!("Missing ?path= query parameter"))?;
+            let file = read_context_file(root, &target)?;
+            Ok((
+                200,
+                serde_json::to_string(&file)?,
+                "application/json; charset=utf-8",
+            ))
+        }
+        ("GET" | "HEAD", "/api/comments") => {
+            let status = query_param(query, "status");
+            let file = query_param(query, "file");
+            let limit = query_param(query, "limit").and_then(|v| v.parse::<usize>().ok());
+            let comments = list_comments(
+                root,
+                status.as_deref(),
+                file.as_deref(),
+                limit.map(|n| n.clamp(1, 500)),
+            )?;
+            Ok((
+                200,
+                serde_json::to_string(&comments)?,
+                "application/json; charset=utf-8",
+            ))
+        }
+        ("POST", "/api/comments") => {
+            if !content_type
+                .to_ascii_lowercase()
+                .starts_with("application/json")
+            {
+                return Ok((
+                    415,
+                    json!({ "error": "Content-Type must be application/json" }).to_string(),
+                    "application/json; charset=utf-8",
+                ));
+            }
+            if body.len() > 160 * 1024 {
+                anyhow::bail!("Request body is too large");
+            }
+            let payload: serde_json::Value =
+                serde_json::from_str(body).map_err(|e| anyhow::anyhow!("Invalid JSON: {e}"))?;
+            let action = payload
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or("add");
+            let get = |key: &str| payload.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            let comment = match action {
+                "add" => add_comment(
+                    root,
+                    get("file"),
+                    get("quote"),
+                    get("body"),
+                    payload.get("author").and_then(|v| v.as_str()),
+                )?,
+                "reply" => reply_to_comment(
+                    root,
+                    get("id"),
+                    get("body"),
+                    payload.get("author").and_then(|v| v.as_str()),
+                    payload.get("resolve").and_then(|v| v.as_bool()),
+                )?,
+                "resolve" => set_comment_status(
+                    root,
+                    get("id"),
+                    payload
+                        .get("status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("resolved"),
+                )?,
+                other => anyhow::bail!("Unknown comment action: {other}"),
+            };
+            let _ = write_static_board(root, cfg);
+            let state = build_board_state(root, cfg)?;
+            let body = serde_json::to_string(&json!({
+                "comment": comment,
+                "state": state,
+            }))?;
+            Ok((200, body, "application/json; charset=utf-8"))
+        }
+        ("GET" | "HEAD", "/board-data.js") => {
+            let state = build_board_state(root, cfg)?;
+            Ok((
+                200,
+                format!(
+                    "window.__FORGEFLOW_DATA__ = {};\n",
+                    serde_json::to_string(&state)?
+                ),
+                "application/javascript; charset=utf-8",
+            ))
+        }
+        ("GET" | "HEAD", _) if path.starts_with("/api/") => Ok((
+            404,
+            json!({ "error": format!("Unknown API route: {path}") }).to_string(),
+            "application/json; charset=utf-8",
+        )),
+        ("GET" | "HEAD", _) => Ok((
+            200,
+            fs::read_to_string(html_path).unwrap_or_default(),
+            "text/html; charset=utf-8",
+        )),
+        _ => Ok((
+            405,
+            json!({ "error": format!("Method not allowed: {method}") }).to_string(),
+            "application/json; charset=utf-8",
+        )),
+    })();
+    match out {
+        Ok(v) => v,
+        Err(err) => (
+            400,
+            json!({ "error": format!("{err:#}") }).to_string(),
+            "application/json; charset=utf-8",
+        ),
+    }
+}
+
+#[derive(Debug)]
+struct BoardDeepLink {
+    tab: Option<String>,
+    file: Option<String>,
+    item: Option<String>,
+}
+
+fn resolve_board_deep_link(
+    root: &Path,
+    file: Option<String>,
+    item: Option<String>,
+    tab: Option<String>,
+) -> Result<BoardDeepLink> {
+    let file = file.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let item = item.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let tab = tab
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+    if let Some(tab) = &tab {
+        if !matches!(tab.as_str(), "board" | "context" | "history") {
+            anyhow::bail!("Unknown board tab: {tab} (expected board|context|history)");
+        }
+    }
+    if let Some(path) = &file {
+        let _ = read_context_file(root, path)?;
+    }
+    if let Some(id) = &item {
+        let items = load_projected_items(root)?;
+        if !items.iter().any(|i| i.id == *id) {
+            anyhow::bail!("Unknown tracker item: {id}");
+        }
+    }
+    let effective_tab = tab.or_else(|| {
+        if file.is_some() {
+            Some("context".to_string())
+        } else if item.is_some() {
+            Some("board".to_string())
+        } else {
+            None
+        }
+    });
+    Ok(BoardDeepLink {
+        tab: effective_tab,
+        file,
+        item,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_board(
+    root: &Path,
+    serve: bool,
+    open: bool,
+    port: u16,
+    file: Option<String>,
+    item: Option<String>,
+    tab: Option<String>,
+) -> Result<()> {
     if port == 0 {
         anyhow::bail!("Port must be between 1 and 65535");
     }
     let cfg = ProjectConfig::load(root)?;
+    let link = resolve_board_deep_link(root, file, item, tab)?;
+    let target_url = board_deep_url(
+        port,
+        link.tab.as_deref(),
+        link.file.as_deref(),
+        link.item.as_deref(),
+    );
+
     let html_path = write_static_board(root, &cfg)?;
     if !serve && !open {
         println!(
@@ -782,6 +1127,9 @@ fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
         println!(
             "  Open it in your browser with `forgeflow board --open`, or run `forgeflow board --serve` for live updates."
         );
+        if target_url != board_url(port) {
+            println!("  Deep link: {target_url}");
+        }
         return Ok(());
     }
 
@@ -789,14 +1137,13 @@ fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
         let addr = format!("127.0.0.1:{port}");
         let server = tiny_http::Server::http(&addr)
             .map_err(|e| anyhow::anyhow!("Failed to bind {addr}: {e}"))?;
-        let url = board_url(port);
         println!(
             "{} ForgeFlow Notice Board live at {}",
             "✓".green().bold(),
-            url
+            target_url
         );
         if open {
-            match open_in_browser(&url) {
+            match open_in_browser(&target_url) {
                 Ok(_) => println!("  Opened in the default browser."),
                 Err(e) => println!(
                     "  {} Could not open browser automatically: {e}",
@@ -805,43 +1152,73 @@ fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
             }
         }
 
-        for request in server.incoming_requests() {
+        for mut request in server.incoming_requests() {
             let req_url = request.url().to_string();
-            let (body, content_type) = match req_url.as_str() {
-                "/api/state" => {
-                    let state = build_board_state(root, &cfg)?;
-                    (serde_json::to_string(&state)?, "application/json")
-                }
-                "/board-data.js" => {
-                    let state = build_board_state(root, &cfg)?;
-                    (
-                        format!(
-                            "window.__FORGEFLOW_DATA__ = {};\n",
-                            serde_json::to_string(&state)?
-                        ),
-                        "application/javascript; charset=utf-8",
-                    )
-                }
-                _ => (
-                    fs::read_to_string(&html_path).unwrap_or_default(),
-                    "text/html; charset=utf-8",
-                ),
+            let (path, query) = req_url.split_once('?').unwrap_or((&req_url, ""));
+            let method = request.method().as_str().to_ascii_uppercase();
+            let content_type = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Content-Type"))
+                .map(|h| h.value.as_str().to_string())
+                .unwrap_or_default();
+            let forbidden_origin = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Origin"))
+                .map(|h| h.value.as_str().to_string())
+                .filter(|origin| {
+                    let origin = origin.to_ascii_lowercase();
+                    !(origin.starts_with("http://127.0.0.1:")
+                        || origin.starts_with("http://localhost:"))
+                });
+
+            let mut body = String::new();
+            if method == "POST" {
+                let _ = request
+                    .as_reader()
+                    .take(160 * 1024 + 1)
+                    .read_to_string(&mut body);
+            }
+
+            let (status, payload, reply_type) = if forbidden_origin.is_some() {
+                (
+                    403,
+                    json!({ "error": "Cross-origin comment writes are not allowed" }).to_string(),
+                    "application/json; charset=utf-8",
+                )
+            } else {
+                board_response(
+                    root,
+                    &cfg,
+                    &html_path,
+                    &method,
+                    path,
+                    query,
+                    &body,
+                    &content_type,
+                )
             };
-            let header =
-                tiny_http::Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes())
-                    .unwrap();
-            let _ = request.respond(tiny_http::Response::from_string(body).with_header(header));
+            let content_header =
+                tiny_http::Header::from_bytes(&b"Content-Type"[..], reply_type.as_bytes()).unwrap();
+            let cache_header =
+                tiny_http::Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap();
+            let response = tiny_http::Response::from_string(payload)
+                .with_status_code(status)
+                .with_header(content_header)
+                .with_header(cache_header);
+            let _ = request.respond(response);
         }
         return Ok(());
     }
 
     let live = ensure_live_board(root, port)?;
-    match open_in_browser(&live.url) {
+    match open_in_browser(&target_url) {
         Ok(launch) => {
             println!(
                 "{} Opened ForgeFlow Notice Board in the default browser at {}",
                 "✓".green().bold(),
-                live.url
+                target_url
             );
             if live.started {
                 println!("  Live server started in the background (port {port}).");
@@ -857,8 +1234,128 @@ fn cmd_board(root: &Path, serve: bool, open: bool, port: u16) -> Result<()> {
         Err(e) => {
             return Err(e.context(format!(
                 "Live Notice Board is running at {}, but the browser could not be opened automatically",
-                live.url
+                target_url
             )));
+        }
+    }
+    Ok(())
+}
+
+fn cmd_context(root: &Path, action: ContextAction) -> Result<()> {
+    match action {
+        ContextAction::List { json } => {
+            let files = discover_context_files(root)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&files)?);
+            } else if files.is_empty() {
+                println!("No context files found yet.");
+            } else {
+                for file in files {
+                    let trunc = if file.truncated { " · truncated" } else { "" };
+                    println!(
+                        "{:<42} {:<7} {:>4} lines · {:>7} B{}",
+                        file.path, file.kind, file.lines, file.bytes, trunc
+                    );
+                }
+            }
+        }
+        ContextAction::Show { path, json } => {
+            let file = read_context_file(root, &path)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&file)?);
+            } else {
+                print!("{}", file.content);
+                if !file.content.ends_with('\n') {
+                    println!();
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_comments(root: &Path, action: CommentsAction) -> Result<()> {
+    match action {
+        CommentsAction::List {
+            status,
+            file,
+            limit,
+            json,
+        } => {
+            let comments = list_comments(root, Some(&status), file.as_deref(), limit)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&comments)?);
+            } else if comments.is_empty() {
+                println!("No comments in the local backlog inbox.");
+            } else {
+                for c in comments {
+                    println!(
+                        "{} [{}] {} :: \"{}\"",
+                        c.id.bold(),
+                        c.status,
+                        c.file,
+                        c.quote.replace('\n', " ")
+                    );
+                    println!("  {} ({})", c.body, c.author);
+                    for r in &c.replies {
+                        println!("  ↳ {}: {}", r.author, r.body);
+                    }
+                }
+                println!(
+                    "\n{} open comment(s) in .workflow/comments.json",
+                    open_comment_count(root)
+                );
+            }
+        }
+        CommentsAction::Add {
+            file,
+            quote,
+            body,
+            author,
+        } => {
+            let c = add_comment(root, &file, &quote, &body, author.as_deref())?;
+            let cfg = ProjectConfig::load(root)?;
+            let _ = write_static_board(root, &cfg);
+            println!(
+                "{} Added comment {} on {} (stored locally in .workflow/comments.json)",
+                "✓".green(),
+                c.id.bold(),
+                c.file
+            );
+        }
+        CommentsAction::Reply {
+            id,
+            body,
+            author,
+            resolve,
+        } => {
+            let c = reply_to_comment(
+                root,
+                &id,
+                &body,
+                author.as_deref(),
+                if resolve { Some(true) } else { None },
+            )?;
+            let cfg = ProjectConfig::load(root)?;
+            let _ = write_static_board(root, &cfg);
+            println!(
+                "{} Replied to {} ({} reply, status {})",
+                "✓".green(),
+                c.id.bold(),
+                c.replies.len(),
+                c.status
+            );
+        }
+        CommentsAction::Resolve { id, status } => {
+            let c = set_comment_status(root, &id, &status)?;
+            let cfg = ProjectConfig::load(root)?;
+            let _ = write_static_board(root, &cfg);
+            println!(
+                "{} Comment {} is now {}",
+                "✓".green(),
+                c.id.bold(),
+                c.status
+            );
         }
     }
     Ok(())
@@ -926,4 +1423,528 @@ fn cmd_projects() -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (tempfile::TempDir, ProjectConfig, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cfg = ProjectConfig::new("demo", false);
+        cfg.save(root).unwrap();
+        fs::create_dir_all(root.join(".workflow/plans")).unwrap();
+        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::write(
+            root.join(".workflow/ACTIVE.md"),
+            "# Active Context\n\nFocus on the inbox.\n",
+        )
+        .unwrap();
+        fs::write(root.join("AGENTS.md"), "# Agents\n\nBe concise.\n").unwrap();
+        fs::write(
+            root.join("docs/ARCH.md"),
+            "# Architecture\n\nEvent sourcing for billing mutations.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join(".workflow/tracker.jsonl"),
+            concat!(
+                r#"{"id":"F-001","title":"Ship context inbox","phase":"develop","status":"in_progress","agent":"opencode","spec_path":null,"notes":null,"updated_at":"2026-12-18T12:00:00Z"}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        let html = write_static_board(root, &cfg).unwrap();
+        (dir, cfg, html)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call(
+        root: &Path,
+        cfg: &ProjectConfig,
+        html: &Path,
+        method: &str,
+        path: &str,
+        query: &str,
+        body: &str,
+        content_type: &str,
+    ) -> (u16, String, &'static str) {
+        board_response(root, cfg, html, method, path, query, body, content_type)
+    }
+
+    fn json_body(body: &str) -> serde_json::Value {
+        serde_json::from_str(body).unwrap()
+    }
+
+    #[test]
+    fn decodes_percent_encoded_query_params() {
+        assert_eq!(percent_decode("docs%2FARCH.md"), "docs/ARCH.md");
+        assert_eq!(percent_decode("hello+world"), "hello world");
+        assert_eq!(percent_decode("%E2%9C%93"), "✓");
+        assert_eq!(percent_decode("%ZZ%2"), "%ZZ%2");
+        assert_eq!(percent_decode("no-encoding"), "no-encoding");
+
+        let q = "tab=context&file=docs%2FARCH.md&item=F-001&file=AGENTS.md";
+        assert_eq!(query_param(q, "tab").as_deref(), Some("context"));
+        assert_eq!(query_param(q, "file").as_deref(), Some("docs/ARCH.md"));
+        assert_eq!(query_param(q, "item").as_deref(), Some("F-001"));
+        assert_eq!(query_param("flag", "flag").as_deref(), Some(""));
+        assert_eq!(query_param(q, "missing"), None);
+        assert_eq!(query_param(q, "fil"), None);
+    }
+
+    #[test]
+    fn validates_and_implies_board_deep_link_targets() {
+        let (dir, _cfg, _html) = fixture();
+        let root = dir.path();
+
+        let link = resolve_board_deep_link(root, Some(" AGENTS.md ".into()), None, None).unwrap();
+        assert_eq!(link.tab.as_deref(), Some("context"));
+        assert_eq!(link.file.as_deref(), Some("AGENTS.md"));
+        assert!(link.item.is_none());
+
+        let link = resolve_board_deep_link(root, None, Some(" F-001 ".into()), None).unwrap();
+        assert_eq!(link.tab.as_deref(), Some("board"));
+        assert_eq!(link.item.as_deref(), Some("F-001"));
+        assert!(link.file.is_none());
+
+        let link = resolve_board_deep_link(
+            root,
+            Some("docs/ARCH.md".into()),
+            None,
+            Some("History".into()),
+        )
+        .unwrap();
+        assert_eq!(link.tab.as_deref(), Some("history"));
+        assert_eq!(link.file.as_deref(), Some("docs/ARCH.md"));
+
+        let link =
+            resolve_board_deep_link(root, Some("  ".into()), Some("".into()), Some("   ".into()))
+                .unwrap();
+        assert!(link.tab.is_none());
+        assert!(link.file.is_none());
+        assert!(link.item.is_none());
+
+        let err = resolve_board_deep_link(root, None, None, Some("bogus".into()))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Unknown board tab: bogus"));
+        let err = resolve_board_deep_link(root, Some("../x.md".into()), None, None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("may not contain '..'"));
+        let err = resolve_board_deep_link(root, None, Some("F-999".into()), None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Unknown tracker item: F-999"));
+
+        assert_eq!(
+            board_deep_url(4321, Some("context"), Some("docs/ARCH.md"), None),
+            "http://127.0.0.1:4321/?tab=context&file=docs%2FARCH.md"
+        );
+        assert_eq!(
+            board_deep_url(4321, None, None, Some("F-001")),
+            "http://127.0.0.1:4321/?item=F-001"
+        );
+    }
+
+    #[test]
+    fn board_response_serves_state_context_and_static_assets() {
+        let (dir, cfg, html) = fixture();
+        let root = dir.path();
+
+        let (status, body, ct) = call(root, &cfg, &html, "GET", "/api/state", "", "", "");
+        assert_eq!(status, 200);
+        assert_eq!(ct, "application/json; charset=utf-8");
+        let state = json_body(&body);
+        assert_eq!(state["project"], "demo");
+        assert_eq!(state["open_comments"], 0);
+        assert_eq!(state["comments"].as_array().unwrap().len(), 0);
+        let arch = state["context_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == "docs/ARCH.md")
+            .unwrap();
+        assert!(arch["content"].as_str().unwrap().contains("Event sourcing"));
+        assert!(state["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["id"] == "F-001"));
+
+        let (status, body, _) = call(root, &cfg, &html, "HEAD", "/api/state", "", "", "");
+        assert_eq!(status, 200);
+        assert_eq!(json_body(&body)["project"], "demo");
+
+        let (status, body, ct) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/context",
+            "path=docs%2FARCH.md",
+            "",
+            "",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(ct, "application/json; charset=utf-8");
+        let file = json_body(&body);
+        assert_eq!(file["path"], "docs/ARCH.md");
+        assert_eq!(file["kind"], "doc");
+        assert!(file["content"].as_str().unwrap().contains("# Architecture"));
+
+        let (status, body, _) = call(root, &cfg, &html, "GET", "/api/context", "", "", "");
+        assert_eq!(status, 400);
+        assert!(body.contains("Missing ?path= query parameter"));
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/context",
+            "path=..%2FCargo.toml",
+            "",
+            "",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("may not contain '..'"));
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/context",
+            "path=docs%2FNOPE.md",
+            "",
+            "",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Unknown context file"));
+
+        let (status, body, ct) = call(root, &cfg, &html, "GET", "/board-data.js", "", "", "");
+        assert_eq!(status, 200);
+        assert!(ct.starts_with("application/javascript"));
+        assert!(body.starts_with("window.__FORGEFLOW_DATA__ = {"));
+        assert!(body.contains("docs/ARCH.md"));
+
+        let (status, body, ct) = call(root, &cfg, &html, "GET", "/", "", "", "");
+        assert_eq!(status, 200);
+        assert!(ct.starts_with("text/html"));
+        assert!(!body.is_empty());
+
+        let (status, body, ct) = call(root, &cfg, &html, "GET", "/api/nope", "", "", "");
+        assert_eq!(status, 404);
+        assert_eq!(ct, "application/json; charset=utf-8");
+        assert_eq!(json_body(&body)["error"], "Unknown API route: /api/nope");
+
+        let (status, body, _) = call(root, &cfg, &html, "DELETE", "/api/state", "", "", "");
+        assert_eq!(status, 405);
+        assert!(body.contains("Method not allowed: DELETE"));
+    }
+
+    #[test]
+    fn board_response_handles_comment_mutations_and_filters() {
+        let (dir, cfg, html) = fixture();
+        let root = dir.path();
+
+        let (status, body, _) = call(root, &cfg, &html, "GET", "/api/comments", "", "", "");
+        assert_eq!(status, 200);
+        assert_eq!(json_body(&body).as_array().unwrap().len(), 0);
+
+        let (status, body, ct) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            r#"{"action":"add"}"#,
+            "text/plain",
+        );
+        assert_eq!(status, 415);
+        assert_eq!(ct, "application/json; charset=utf-8");
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Content-Type must be application/json"));
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            "{not json",
+            "application/json",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Invalid JSON"));
+
+        let huge = format!(
+            r#"{{"action":"add","file":"docs/ARCH.md","quote":"x","body":"{}"}}"#,
+            "a".repeat(170 * 1024)
+        );
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            &huge,
+            "application/json",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("too large"));
+
+        let add_one = json!({
+            "action": "add",
+            "file": "docs/ARCH.md",
+            "quote": "Event sourcing for billing mutations.",
+            "body": "Does this cover refunds?",
+            "author": "maya"
+        })
+        .to_string();
+        let (status, body, ct) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            &add_one,
+            "Application/JSON; charset=utf-8",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(ct, "application/json; charset=utf-8");
+        let reply = json_body(&body);
+        assert_eq!(reply["comment"]["id"], "c-001");
+        assert_eq!(reply["comment"]["file"], "docs/ARCH.md");
+        assert_eq!(reply["comment"]["author"], "maya");
+        assert_eq!(reply["comment"]["status"], "open");
+        assert_eq!(reply["state"]["open_comments"], 1);
+        assert_eq!(reply["state"]["comments"].as_array().unwrap().len(), 1);
+        assert!(root.join(".workflow/comments.json").exists());
+        let board_data = fs::read_to_string(root.join(".workflow/board-data.js")).unwrap();
+        assert!(board_data.contains("c-001"));
+        assert!(board_data.contains("Does this cover refunds?"));
+
+        let add_two = json!({
+            "action": "add",
+            "file": "AGENTS.md",
+            "quote": "Be concise.",
+            "body": "Second note without a name."
+        })
+        .to_string();
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            &add_two,
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        let reply = json_body(&body);
+        assert_eq!(reply["comment"]["id"], "c-002");
+        assert_eq!(reply["comment"]["author"], "user");
+        assert_eq!(reply["state"]["open_comments"], 2);
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/comments",
+            "status=open&file=docs%2FARCH.md&limit=1",
+            "",
+            "",
+        );
+        assert_eq!(status, 200);
+        let list = json_body(&body);
+        let list = list.as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["id"], "c-001");
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/comments",
+            "status=resolved",
+            "",
+            "",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(json_body(&body).as_array().unwrap().len(), 0);
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/comments",
+            "status=bogus",
+            "",
+            "",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Unknown comment status"));
+        let (status, _, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/comments",
+            "file=..%2Fx",
+            "",
+            "",
+        );
+        assert_eq!(status, 400);
+
+        let reply_body = json!({
+            "action": "reply",
+            "id": "c-001",
+            "body": "Yes, refunds are included.",
+            "resolve": true
+        })
+        .to_string();
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            &reply_body,
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        let reply = json_body(&body);
+        assert_eq!(reply["comment"]["status"], "resolved");
+        assert_eq!(reply["comment"]["replies"].as_array().unwrap().len(), 1);
+        assert_eq!(reply["comment"]["replies"][0]["author"], "agent");
+        assert_eq!(reply["state"]["open_comments"], 1);
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/comments",
+            "status=resolved",
+            "",
+            "",
+        );
+        assert_eq!(status, 200);
+        let resolved = json_body(&body);
+        assert_eq!(resolved.as_array().unwrap().len(), 1);
+        assert_eq!(resolved[0]["id"], "c-001");
+
+        let reopen = r#"{"action":"resolve","id":"c-001","status":"open"}"#;
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            reopen,
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(json_body(&body)["comment"]["status"], "open");
+
+        // `status` defaults to resolved when omitted.
+        let resolve_default = r#"{"action":"resolve","id":"c-001"}"#;
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            resolve_default,
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(json_body(&body)["comment"]["status"], "resolved");
+        assert_eq!(json_body(&body)["state"]["open_comments"], 1);
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            r#"{"action":"resolve","id":"c-002","status":"resolved"}"#,
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        let resolved_state = json_body(&body);
+        assert_eq!(resolved_state["state"]["open_comments"], 0);
+        let statuses: Vec<&str> = resolved_state["state"]["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["status"].as_str().unwrap())
+            .collect();
+        assert!(statuses.iter().all(|s| *s == "resolved"));
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            r#"{"action":"zap","id":"c-001"}"#,
+            "application/json",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Unknown comment action: zap"));
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "POST",
+            "/api/comments",
+            "",
+            r#"{"action":"resolve","id":"c-999"}"#,
+            "application/json",
+        );
+        assert_eq!(status, 400);
+        assert!(json_body(&body)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Unknown comment id: c-999"));
+    }
 }

@@ -1,9 +1,11 @@
 //! ForgeFlow Desktop — native Mission Control for the ForgeFlow workflow engine.
 //!
 //! One window, live readout of `~/.config/forgeflow/projects.json` and each project's
-//! `.workflow/` tracker, AGENTS.md budget and ACTIVE.md context window. Rune renders the
-//! same visual language as the Notice Board web UI: warm charcoal, indigo hero, pastel
-//! status cards and a cream paper context viewer.
+//! `.workflow/` tracker, AGENTS.md budget, context files, highlight-to-agent comment inbox
+//! and ACTIVE.md context window. Rune renders the same visual language as the Notice Board
+//! web UI: warm charcoal, indigo hero, pastel status cards and a cream paper context viewer.
+//!
+//! Deep links: `--tab board|history|context`, `--file <context path>`, `--item <tracker id>`.
 
 mod panels;
 mod state;
@@ -11,13 +13,22 @@ mod theme;
 mod ui;
 mod view;
 
-use crate::state::{AppState, StatusFilter, Tab};
-use rune::{App, AppSpec, Key, KeyEvent, Tx};
+use crate::state::{AppState, CommentFilter, StatusFilter, Tab};
+use rune::{AppSpec, Key, KeyEvent, TextEdit, Tx};
 
 fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Escape => {
             if s.selected_task.take().is_some() {
+                true
+            } else if s.reply_target.is_some() {
+                s.cancel_reply();
+                true
+            } else if !s.quote.is_empty() {
+                s.clear_quote();
+                true
+            } else if s.notice.is_some() {
+                s.dismiss_notice();
                 true
             } else {
                 false
@@ -32,9 +43,10 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
                 "/" => {
                     if s.tab == Tab::Context {
-                        s.tab = Tab::Board;
+                        tx.focus("file-search-input", false);
+                    } else {
+                        tx.focus("search-input", false);
                     }
-                    tx.focus("search-input", false);
                     true
                 }
                 "n" => {
@@ -94,20 +106,68 @@ fn scene_history(s: &mut AppState) {
     s.selected_task = None;
 }
 
+fn select_default_context(s: &mut AppState) {
+    let target = if s
+        .context_files
+        .iter()
+        .any(|f| f.path == ".workflow/ACTIVE.md")
+    {
+        Some(".workflow/ACTIVE.md".to_string())
+    } else {
+        s.context_files.first().map(|f| f.path.clone())
+    };
+    if let Some(path) = target {
+        s.open_context_file(&path, false);
+    }
+}
+
 fn scene_context(s: &mut AppState) {
     s.tab = Tab::Context;
     s.selected_task = None;
+    s.notice = None;
+    s.comment_filter = CommentFilter::All;
+    s.cancel_reply();
+    s.clear_quote();
+    select_default_context(s);
+}
+
+fn scene_inbox(s: &mut AppState) {
+    s.tab = Tab::Context;
+    s.selected_task = None;
+    s.notice = None;
+    s.comment_filter = CommentFilter::All;
+    s.cancel_reply();
+    s.clear_quote();
+    let first_open = s
+        .filtered_comments()
+        .into_iter()
+        .find(|comment| comment.status == "open")
+        .cloned();
+    if let Some(comment) = first_open {
+        s.open_context_file(&comment.file, false);
+        s.quote = comment.quote.clone();
+        s.comment_body = TextEdit::new(
+            "Keep the first open note highlighted on launch, and put the reply form right under it.",
+        );
+        s.reply_target = Some(comment.id.clone());
+        s.reply_body = TextEdit::new(
+            "Good call — the inbox now opens on the first open note, and the reply form sits right under it.",
+        );
+    } else {
+        select_default_context(s);
+    }
 }
 
 fn scene_empty(s: &mut AppState) {
     s.projects.clear();
-    s.items.clear();
-    s.active_md.clear();
-    s.selected_task = None;
+    s.refresh_selected();
 }
 
 fn main() {
-    App::new(AppSpec::<AppState> {
+    let mut state = AppState::new();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    state.apply_launch_args(&args);
+    let spec = AppSpec::<AppState> {
         title: "ForgeFlow Mission Control",
         size: (1440.0, 1000.0),
         min_size: Some((1040.0, 680.0)),
@@ -117,6 +177,7 @@ fn main() {
             ("filtered", scene_filtered),
             ("history", scene_history),
             ("context", scene_context),
+            ("inbox", scene_inbox),
             ("empty", scene_empty),
         ],
         poll: Some(state::poll),
@@ -127,7 +188,6 @@ fn main() {
             AppState::new,
             view::view,
         )
-    })
-    .prewarm_effects(true)
-    .run();
+    };
+    spec.with_state(state).prewarm_effects(true).run();
 }

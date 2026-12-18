@@ -1119,6 +1119,231 @@ a { color: inherit; }
 #search-wrap.is-disabled #search-kbd { display: none; }
 #search-wrap.is-disabled #search { color: var(--muted); cursor: not-allowed; }
 
+/* ---------- Context files + agent inbox (post-0.1.0) ---------- */
+.rail-badge {
+  position: absolute; top: 4px; right: 4px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: grid; place-items: center;
+  border-radius: 999px; background: var(--orange); color: #231305;
+  font-size: 9.5px; font-weight: 900; line-height: 1;
+  box-shadow: 0 0 0 2px var(--rail);
+}
+.rail-badge[hidden] { display: none; }
+.rail-btn[aria-current="page"] .rail-badge { background: #231305; color: var(--orange-light); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); }
+
+.context-layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 330px;
+  gap: 16px;
+  align-items: start;
+}
+.context-side, .file-rail, .context-paper, .inbox-card, .file-meta-card, .comment-card { min-width: 0; }
+.file-rail {
+  position: sticky; top: 86px;
+  max-height: calc(100vh - 110px);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.file-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
+.file-rail-head h3 { margin: 0; font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+.file-count { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--muted); font-variant-numeric: tabular-nums; }
+.file-search-wrap {
+  display: flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--faint);
+}
+.file-search-wrap:focus-within { border-color: rgba(255, 154, 61, 0.55); box-shadow: 0 0 0 3px rgba(255, 154, 61, 0.1); color: var(--ink-soft); }
+.file-search-wrap .icon { width: 14px; height: 14px; }
+.file-search-wrap input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 12.5px; }
+.file-search-wrap input::placeholder { color: var(--faint); }
+.context-files { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
+.file-item {
+  width: 100%; min-width: 0; display: flex; align-items: center; gap: 9px;
+  padding: 8px 8px; border-radius: 10px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--ink-soft); text-align: left; cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+.file-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+.file-item.is-active {
+  background: linear-gradient(140deg, rgba(255, 154, 61, 0.18), rgba(255, 154, 61, 0.05));
+  border-color: rgba(255, 154, 61, 0.3); color: var(--ink);
+}
+.file-kind-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kind, var(--lilac)); flex: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05); }
+.file-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.file-item-name { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-item-dir { font-family: var(--mono); font-size: 10px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-item-badge { flex: none; min-width: 19px; height: 19px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: rgba(255, 154, 61, 0.2); color: var(--orange-light); font-size: 10px; font-weight: 800; }
+.file-empty { padding: 16px 8px; text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.file-empty code { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
+
+.context-paper { padding: 24px 28px 32px; min-width: 0; }
+.paper-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-bottom: 13px; margin-bottom: 18px;
+  border-bottom: 1px dashed rgba(36, 29, 21, 0.2);
+  flex-wrap: wrap;
+}
+.paper-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.kind-chip {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 4px 8px; border-radius: 7px;
+  background: var(--kind, #ffb45c); color: #2f1704;
+}
+.paper-head code { font-family: var(--mono); font-size: 11.5px; color: #6c5945; overflow-wrap: anywhere; }
+.paper-meta { font-size: 11.5px; font-weight: 700; color: #7a6752; white-space: nowrap; }
+.file-rendered { outline: none; }
+.file-rendered:focus-visible { outline: 2px solid #d96a12; outline-offset: 6px; border-radius: 8px; }
+.file-rendered ::selection { background: rgba(255, 145, 50, 0.36); color: #1d140a; }
+
+.comment-composer {
+  display: flex; flex-direction: column; gap: 10px;
+  margin: 0 0 20px; padding: 14px;
+  border-radius: 16px;
+  background: #fffaf0; color: #241d15;
+  border: 1px solid rgba(36, 29, 21, 0.16);
+  box-shadow: 0 14px 30px -22px rgba(0, 0, 0, 0.55);
+}
+.comment-composer[hidden] { display: none; }
+.composer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.composer-label { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #8a4a11; }
+.composer-label .icon { width: 14px; height: 14px; }
+.composer-close { display: grid; place-items: center; border: 0; background: transparent; color: #7a6753; padding: 4px; border-radius: 8px; cursor: pointer; }
+.composer-close:hover { background: rgba(36, 29, 21, 0.08); color: #241d15; }
+.composer-close .icon { width: 14px; height: 14px; display: block; }
+.composer-quote {
+  margin: 0; padding: 9px 12px;
+  border-left: 3px solid #ff8c2c; border-radius: 0 10px 10px 0;
+  background: rgba(255, 140, 44, 0.12); color: #4a3b2b;
+  font-size: 12.5px; line-height: 1.55;
+  max-height: 110px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.comment-composer .composer-input {
+  width: 100%; min-height: 86px; resize: vertical;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(36, 29, 21, 0.18);
+  background: #fff; color: #241d15;
+  font-size: 13px; line-height: 1.55;
+}
+.comment-composer .composer-input::placeholder { color: #8b7a67; }
+.comment-composer .composer-input:focus { outline: none; border-color: #c56a17; box-shadow: 0 0 0 4px rgba(255, 140, 44, 0.16); background: #fff; }
+.composer-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.comment-composer .composer-author {
+  flex: 1 1 140px; min-width: 120px; height: 34px;
+  padding: 0 10px; border-radius: 10px;
+  border: 1px solid rgba(36, 29, 21, 0.18);
+  background: #fff; color: #241d15; font-size: 12.5px;
+}
+.comment-composer .composer-author::placeholder { color: #8b7a67; }
+.comment-composer .composer-author:focus { outline: none; border-color: #c56a17; box-shadow: 0 0 0 4px rgba(255, 140, 44, 0.14); }
+.comment-composer .btn-ghost { background: rgba(36, 29, 21, 0.05); border-color: rgba(36, 29, 21, 0.16); color: #423223; }
+.comment-composer .btn-ghost:hover { background: rgba(36, 29, 21, 0.1); }
+.comment-composer .btn-primary { color: #231305; }
+
+.inbox-card { display: flex; flex-direction: column; gap: 10px; }
+.inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 1px; }
+.side-card .inbox-head h3 { margin: 0; }
+.inbox-count { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: rgba(255, 154, 61, 0.14); color: var(--orange-light); white-space: nowrap; }
+.inbox-filters { display: flex; gap: 4px; padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.035); }
+.inbox-filter { flex: 1; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 800; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.inbox-filter:hover { color: var(--ink); }
+.inbox-filter.is-active { background: var(--surface-3); color: var(--ink); box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28); }
+.comment-list { display: flex; flex-direction: column; gap: 9px; max-height: 480px; overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
+.comment-empty { padding: 14px 8px; text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.comment-card {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 11px 12px; border-radius: 14px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025);
+}
+.comment-card.is-open { border-color: rgba(255, 154, 61, 0.24); background: linear-gradient(160deg, rgba(255, 154, 61, 0.075), rgba(255, 255, 255, 0.018)); }
+.comment-card.is-resolved { opacity: 0.84; }
+.comment-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.comment-id { font-family: var(--mono); font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--surface-3); color: var(--ink-soft); }
+.comment-status { font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; }
+.comment-status.is-open { background: rgba(255, 154, 61, 0.17); color: var(--orange-light); }
+.comment-status.is-resolved { background: rgba(143, 227, 209, 0.13); color: var(--mint); }
+.comment-time { margin-left: auto; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.comment-file {
+  align-self: flex-start; max-width: 100%;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 0; border: 0; background: transparent;
+  color: var(--sky); font-family: var(--mono); font-size: 10.5px;
+  text-align: left; cursor: pointer;
+}
+.comment-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comment-file .icon { width: 12px; height: 12px; }
+.comment-file:hover { color: #c4e2ff; text-decoration: underline; }
+.comment-quote {
+  margin: 0; padding: 7px 9px;
+  border-left: 2px solid rgba(255, 154, 61, 0.72); border-radius: 0 8px 8px 0;
+  background: rgba(255, 255, 255, 0.04); color: var(--ink-soft);
+  font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 86px; overflow: auto;
+}
+.comment-body { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-author-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.comment-author-row .avatar, .comment-reply-head .avatar { width: 18px; height: 18px; font-size: 8.5px; }
+.comment-author { font-weight: 800; color: var(--ink-soft); }
+.comment-replies { display: flex; flex-direction: column; gap: 7px; margin-left: 3px; padding: 8px 0 0 9px; border-left: 1px dashed var(--line-strong); }
+.comment-reply { display: flex; flex-direction: column; gap: 3px; }
+.comment-reply-head { display: flex; align-items: center; gap: 5px; }
+.comment-reply-body { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.comment-action {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 25px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03);
+  color: var(--muted); font-size: 10.5px; font-weight: 700; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.comment-action:hover { background: var(--surface-3); border-color: var(--line-strong); color: var(--ink); }
+.comment-action:disabled { opacity: 0.5; cursor: default; }
+.comment-action .icon { width: 11px; height: 11px; }
+.comment-reply-form { display: flex; flex-direction: column; gap: 7px; padding-top: 3px; }
+.comment-reply-form .reply-input { min-height: 64px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.5; background: rgba(0, 0, 0, 0.2); }
+.comment-reply-form .composer-author { flex: 1 1 110px; min-width: 90px; height: 30px; padding: 0 9px; border-radius: 9px; font-size: 11.5px; }
+
+.sel-bar {
+  position: fixed; z-index: 55; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 6px 6px 6px 12px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(20, 18, 22, 0.97);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(12px);
+  animation: sel-pop 0.16s var(--ease);
+}
+.sel-bar[hidden] { display: none; }
+.sel-bar-quote { flex: 1; min-width: 0; font-size: 11.5px; font-style: italic; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel-bar .btn { flex: none; height: 30px; padding: 0 11px; font-size: 11.5px; }
+@keyframes sel-pop { from { opacity: 0; transform: translate(-50%, 4px) scale(0.97); } }
+
+@media (max-width: 1320px) {
+  .context-layout { grid-template-columns: 208px minmax(0, 1fr) 300px; gap: 14px; }
+}
+@media (max-width: 1160px) {
+  .context-layout { grid-template-columns: 208px minmax(0, 1fr); }
+  .context-side { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
+  .inbox-card { grid-column: auto; }
+  .comment-list { max-height: 340px; }
+}
+@media (max-width: 900px) {
+  .context-layout { grid-template-columns: minmax(0, 1fr); }
+  .file-rail { position: static; max-height: none; min-width: 0; }
+  .context-files { flex-direction: row; overflow-x: auto; padding-bottom: 4px; min-width: 0; max-width: 100%; }
+  .file-item { flex: 0 0 190px; width: 190px; min-width: 0; }
+  .context-paper { padding: 20px 18px 24px; border-radius: 22px; }
+  .context-side { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
+  .paper-meta { white-space: normal; }
+  .composer-foot .composer-author { flex-basis: 100%; }
+}
+
   </style>
 </head>
 <body data-tab="board">
@@ -1172,6 +1397,9 @@ a { color: inherit; }
       <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="m5 7 5 5-5 5M12 17h7" />
       </symbol>
+      <symbol id="i-message" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L4 21l1.4-4.4A8.5 8.5 0 1 1 21 12z" />
+      </symbol>
     </defs>
   </svg>
 
@@ -1184,8 +1412,9 @@ a { color: inherit; }
         <button class="rail-btn" type="button" data-tab="board" aria-label="Notice Board" aria-current="page" data-tip="Notice Board">
           <svg class="icon" aria-hidden="true"><use href="#i-board" /></svg>
         </button>
-        <button class="rail-btn" type="button" data-tab="context" aria-label="Active context (ACTIVE.md)" data-tip="Active context">
+        <button class="rail-btn" type="button" data-tab="context" aria-label="Context files and agent inbox" data-tip="Context &amp; agent inbox">
           <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
+          <span class="rail-badge" id="rail-comment-badge" hidden>0</span>
         </button>
         <button class="rail-btn" type="button" data-tab="history" aria-label="History" data-tip="History">
           <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
@@ -1353,32 +1582,89 @@ a { color: inherit; }
         <section id="view-context" class="view" aria-labelledby="context-title" hidden>
           <div class="section-head">
             <div>
-              <h2 id="context-title">Active context</h2>
-              <p class="section-sub">Rendered from <code>.workflow/ACTIVE.md</code> — the capped window your agents read first.</p>
+              <h2 id="context-title">Project context</h2>
+              <p class="section-sub" id="context-sub">Every file agents read — browse them all, then highlight any passage to leave a note in the agent inbox.</p>
             </div>
             <div class="section-tools">
+              <button class="btn btn-ghost btn-sm" id="copy-path-btn" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-doc" /></svg>Copy path
+              </button>
               <button class="btn btn-ghost btn-sm" id="copy-md-btn" type="button">
-                <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>Copy markdown
+                <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>Copy file
               </button>
             </div>
           </div>
-          <div class="context-grid">
-            <article class="paper" aria-label="ACTIVE.md rendered"><div id="active-rendered" class="md"></div></article>
-            <aside class="context-side" aria-label="Context details">
+          <div class="context-layout">
+            <aside class="file-rail" aria-label="Context files">
+              <div class="file-rail-head">
+                <h3>Context files</h3>
+                <span class="file-count" id="context-file-count">0</span>
+              </div>
+              <label class="file-search-wrap" for="file-search">
+                <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                <input type="search" id="file-search" placeholder="Filter files…" autocomplete="off" aria-label="Filter context files" />
+              </label>
+              <div class="context-files" id="context-files"></div>
+            </aside>
+            <article class="paper context-paper" aria-label="Context file rendered">
+              <div class="paper-head">
+                <div class="paper-title-wrap">
+                  <span class="kind-chip" id="context-file-kind">CONTEXT</span>
+                  <code id="context-file-path">.workflow/ACTIVE.md</code>
+                </div>
+                <span class="paper-meta" id="context-file-meta"></span>
+              </div>
+              <div class="comment-composer" id="comment-composer" hidden>
+                <div class="composer-head">
+                  <span class="composer-label"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>Comment on selection</span>
+                  <button class="composer-close" id="comment-cancel-x" type="button" aria-label="Cancel comment">
+                    <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+                  </button>
+                </div>
+                <blockquote class="composer-quote" id="composer-quote"></blockquote>
+                <textarea class="textarea composer-input" id="comment-body" maxlength="8000" placeholder="Ask an agent about this passage, or leave a note for the backlog…"></textarea>
+                <div class="composer-foot">
+                  <input class="input composer-author" id="comment-author" maxlength="60" placeholder="Your name (optional)" autocomplete="off" />
+                  <button class="btn btn-ghost btn-sm" id="comment-cancel" type="button">Cancel</button>
+                  <button class="btn btn-primary btn-sm" id="comment-submit" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>Send to agent inbox
+                  </button>
+                </div>
+              </div>
+              <div id="file-rendered" class="md file-rendered" tabindex="0"></div>
+              <div id="context-empty" class="md-empty" hidden></div>
+            </article>
+            <aside class="context-side" aria-label="Context details and comment inbox">
               <div class="side-card budget">
                 <h3>AGENTS.md budget</h3>
                 <div class="budget-big"><span id="side-budget-lines">0</span> <span id="side-budget-total">/ 170 lines</span></div>
                 <div class="meter" id="side-budget-meter" role="progressbar" aria-label="AGENTS.md line budget" aria-valuemin="0" aria-valuemax="170" aria-valuenow="0"><span id="side-budget-fill"></span></div>
                 <div class="side-note" id="side-budget-note">Within budget.</div>
               </div>
-              <div class="side-card">
-                <h3>Context files</h3>
+              <div class="side-card file-meta-card">
+                <h3>Selected file</h3>
                 <dl class="meta-list">
-                  <div><dt>Active window</dt><dd><code>.workflow/ACTIVE.md</code></dd></div>
-                  <div><dt>Lines</dt><dd id="side-active-lines">0</dd></div>
+                  <div><dt>Kind</dt><dd id="side-file-kind">—</dd></div>
+                  <div><dt>Path</dt><dd><code id="side-file-path">—</code></dd></div>
+                  <div><dt>Lines</dt><dd id="side-file-lines">—</dd></div>
+                  <div><dt>Size</dt><dd id="side-file-bytes">—</dd></div>
+                  <div><dt>Inbox notes</dt><dd id="side-file-comments">0</dd></div>
                   <div><dt>Tracked tasks</dt><dd id="side-items">0</dd></div>
                   <div><dt>Board updated</dt><dd id="side-updated">—</dd></div>
                 </dl>
+                <p class="side-note" id="side-file-note" style="margin-top:10px">Highlight any passage to add a note for agents.</p>
+              </div>
+              <div class="side-card inbox-card">
+                <div class="inbox-head">
+                  <h3>Agent inbox</h3>
+                  <span class="inbox-count" id="inbox-count">0 open</span>
+                </div>
+                <div class="inbox-filters" id="inbox-filters" role="group" aria-label="Filter comments">
+                  <button type="button" class="inbox-filter is-active" data-comment-filter="all" aria-pressed="true">All</button>
+                  <button type="button" class="inbox-filter" data-comment-filter="open" aria-pressed="false">Open</button>
+                  <button type="button" class="inbox-filter" data-comment-filter="resolved" aria-pressed="false">Resolved</button>
+                </div>
+                <div class="comment-list" id="comment-list"></div>
               </div>
               <div class="side-card">
                 <h3>Indexer</h3>
@@ -1386,6 +1672,12 @@ a { color: inherit; }
                 <p class="side-note" id="side-indexer-note" style="margin-top:8px">Hash + FTS5 hybrid search is always available offline.</p>
               </div>
             </aside>
+          </div>
+          <div class="sel-bar" id="sel-bar" hidden>
+            <span class="sel-bar-quote" id="sel-bar-quote"></span>
+            <button class="btn btn-primary btn-sm" id="sel-comment-btn" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>Comment
+            </button>
           </div>
         </section>
 
@@ -1519,6 +1811,9 @@ a { color: inherit; }
     indexer_mode: "disabled",
     items: [],
     active_md: "",
+    context_files: [],
+    comments: [],
+    open_comments: 0,
     updated_at: new Date().toISOString()
   };
 
@@ -1532,6 +1827,16 @@ a { color: inherit; }
     modalOpen: false,
     lastFocus: null,
     statusSignature: "",
+    contextFile: null,
+    contextSignature: "",
+    fileSearch: "",
+    commentFilter: "all",
+    pendingQuote: "",
+    selectionDraft: "",
+    pendingItem: null,
+    inboxSignature: "",
+    replyTo: null,
+    commentBusy: false,
     live: { mode: "http" in location && /^https?:$/.test(location.protocol) ? "live" : "snapshot", text: "", timer: null, inFlight: false, signature: "" },
     toastTimer: null
   };
@@ -1547,6 +1852,70 @@ a { color: inherit; }
   function cap(value) {
     var s = String(value == null ? "" : value).replace(/_/g, " ");
     return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function normalizeRelPath(value) {
+    return String(value == null ? "" : value).replace(/\\/g, "/").replace(/^\.\//, "").trim();
+  }
+
+  function normalizeContextFiles(raw) {
+    var list = Array.isArray(raw) ? raw : [];
+    var seen = {};
+    var files = [];
+    list.forEach(function (entry) {
+      if (!entry || typeof entry !== "object") return;
+      var info = entry.info && typeof entry.info === "object" ? entry.info : entry;
+      var path = normalizeRelPath(info.path || entry.path || "");
+      if (!path || seen[path]) return;
+      seen[path] = true;
+      var lines = Number(info.lines);
+      files.push({
+        path: path,
+        title: String(info.title || path.split("/").pop() || path),
+        kind: String(info.kind || "doc").trim().toLowerCase() || "doc",
+        bytes: Number.isFinite(Number(info.bytes)) ? Math.max(0, Math.round(Number(info.bytes))) : 0,
+        lines: Number.isFinite(lines) ? Math.max(0, Math.round(lines)) : 0,
+        truncated: !!info.truncated,
+        content: String(entry.content == null ? "" : entry.content)
+      });
+    });
+    return files;
+  }
+
+  function normalizeComments(raw) {
+    var list = Array.isArray(raw) ? raw : [];
+    var comments = [];
+    list.forEach(function (entry, idx) {
+      if (!entry || typeof entry !== "object") return;
+      var status = String(entry.status || "open").toLowerCase() === "resolved" ? "resolved" : "open";
+      comments.push({
+        id: String(entry.id || "c-" + String(idx + 1).padStart(3, "0")),
+        file: normalizeRelPath(entry.file || ""),
+        quote: String(entry.quote == null ? "" : entry.quote),
+        body: String(entry.body == null ? "" : entry.body),
+        author: String(entry.author || "user"),
+        status: status,
+        created_at: String(entry.created_at || ""),
+        updated_at: String(entry.updated_at || entry.created_at || ""),
+        replies: (Array.isArray(entry.replies) ? entry.replies : []).filter(function (r) { return r && typeof r === "object"; }).map(function (r, j) {
+          return {
+            id: String(r.id || "r-" + (j + 1)),
+            author: String(r.author || "agent"),
+            body: String(r.body == null ? "" : r.body),
+            created_at: String(r.created_at || "")
+          };
+        })
+      });
+    });
+    comments.sort(function (a, b) {
+      if (a.status !== b.status) return a.status === "open" ? -1 : 1;
+      var ta = parseDate(a.updated_at), tb = parseDate(b.updated_at);
+      if (ta && tb) return tb.getTime() - ta.getTime();
+      if (ta) return -1;
+      if (tb) return 1;
+      return 0;
+    });
+    return comments;
   }
 
   function normalizeState(raw) {
@@ -1565,6 +1934,22 @@ a { color: inherit; }
     }) : [];
     var lines = Number(r.agents_md_lines);
     var budget = Number(r.agents_md_budget);
+    var activeMd = String(r.active_md == null ? "" : r.active_md);
+    var contextFiles = normalizeContextFiles(r.context_files);
+    if (!contextFiles.length && activeMd) {
+      var mdLines = activeMd.replace(/\n+$/, "").split("\n").length;
+      contextFiles.push({
+        path: ".workflow/ACTIVE.md",
+        title: "ACTIVE.md",
+        kind: "active",
+        bytes: activeMd.length,
+        lines: mdLines,
+        truncated: false,
+        content: activeMd
+      });
+    }
+    var comments = normalizeComments(r.comments);
+    var openComments = comments.filter(function (c) { return c.status === "open"; }).length;
     return {
       project: String(r.project == null || r.project === "" ? "ForgeFlow Project" : r.project),
       depth: String(r.depth == null || r.depth === "" ? "Alpha" : r.depth),
@@ -1572,7 +1957,10 @@ a { color: inherit; }
       agents_md_budget: Number.isFinite(budget) && budget > 0 ? Math.round(budget) : 170,
       indexer_mode: String(r.indexer_mode == null ? "disabled" : r.indexer_mode),
       items: items,
-      active_md: String(r.active_md == null ? "" : r.active_md),
+      active_md: activeMd,
+      context_files: contextFiles,
+      comments: comments,
+      open_comments: openComments,
       updated_at: String(r.updated_at == null ? "" : r.updated_at)
     };
   }
@@ -1837,10 +2225,20 @@ a { color: inherit; }
     var upd = relTime(d.updated_at);
     $("updated-text").textContent = ui.live.mode === "live" ? "Updated " + upd.text + " · auto-refresh 3s" : "Snapshot updated " + upd.text;
     $("updated-text").title = upd.full;
-    $("side-active-lines").textContent = d.active_md.trim() ? String(d.active_md.replace(/\n+$/, "").split("\n").length) + " lines" : "—";
     $("side-items").textContent = d.items.length + (d.items.length === 1 ? " task" : " tasks");
     $("side-updated").textContent = upd.text;
     $("side-updated").title = upd.full;
+    var badge = $("rail-comment-badge");
+    if (badge) {
+      badge.textContent = String(d.open_comments);
+      badge.hidden = d.open_comments === 0;
+    }
+    var contextBtn = document.querySelector('.rail-btn[data-tab="context"]');
+    if (contextBtn) {
+      contextBtn.setAttribute("aria-label", d.open_comments > 0
+        ? "Context files and agent inbox (" + d.open_comments + " open)"
+        : "Context files and agent inbox");
+    }
 
     var agentSet = {};
     KNOWN_AGENTS.forEach(function (a) { agentSet[a] = true; });
@@ -1957,13 +2355,340 @@ a { color: inherit; }
 
   function initialsCheck(value) { return typeof value === "string" && value.length > 0; }
 
-  /* ---------- Render: context, history ---------- */
+  /* ---------- Render: context files, comment inbox, history ---------- */
+  var KINDS = {
+    active: { label: "Active", color: "#ff9a3d" },
+    agents: { label: "Agents", color: "#8fe3d1" },
+    design: { label: "Design", color: "#b9a8ff" },
+    readme: { label: "Readme", color: "#8bc4ff" },
+    handoff: { label: "Handoff", color: "#ffd27a" },
+    plan: { label: "Plan", color: "#ffb2d2" },
+    spec: { label: "Spec", color: "#ffb2d2" },
+    doc: { label: "Doc", color: "#b9a8ff" }
+  };
+
+  function kindMeta(kind) {
+    var key = String(kind || "doc").trim().toLowerCase();
+    var meta = KINDS[key];
+    if (meta) return { key: key, label: meta.label, color: meta.color };
+    return { key: key || "doc", label: cap(key), color: "#cfc8bc" };
+  }
+
+  function formatBytes(n) {
+    var value = Number(n) || 0;
+    if (value < 1024) return value + " B";
+    if (value < 1024 * 1024) return (value / 1024).toFixed(value < 10240 ? 1 : 0) + " KB";
+    return (value / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function currentContextFile() {
+    var files = data.context_files || [];
+    if (!files.length) return null;
+    for (var i = 0; i < files.length; i++) if (files[i].path === ui.contextFile) return files[i];
+    var preferred = null;
+    for (var j = 0; j < files.length; j++) if (files[j].path === ".workflow/ACTIVE.md") { preferred = files[j]; break; }
+    var pick = preferred || files[0];
+    ui.contextFile = pick.path;
+    return pick;
+  }
+
+  function commentCountsByFile() {
+    var counts = {};
+    (data.comments || []).forEach(function (c) {
+      if (c.status !== "open") return;
+      counts[c.file] = (counts[c.file] || 0) + 1;
+    });
+    return counts;
+  }
+
+  function renderFileList(files) {
+    var listEl = $("context-files");
+    if (!listEl) return;
+    var q = String(ui.fileSearch || "").trim().toLowerCase();
+    var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    var filtered = files.filter(function (file) {
+      if (!tokens.length) return true;
+      var hay = (file.path + " " + file.kind + " " + file.title).toLowerCase();
+      return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+    });
+    $("context-file-count").textContent = q ? filtered.length + " / " + files.length : String(files.length);
+    if (!files.length) {
+      listEl.innerHTML = '<div class="file-empty">No context files found yet.<br><span>Run <code>forgeflow track sync</code> or add <code>AGENTS.md</code>.</span></div>';
+      return;
+    }
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="file-empty">No files match “' + esc(String(ui.fileSearch || "").trim().slice(0, 40)) + '”.</div>';
+      return;
+    }
+    var openCounts = commentCountsByFile();
+    listEl.innerHTML = filtered.map(function (file) {
+      var km = kindMeta(file.kind);
+      var parts = file.path.split("/");
+      var name = parts.pop();
+      var dir = parts.length ? parts.join("/") + "/" : "./";
+      var isActive = file.path === ui.contextFile;
+      var notes = openCounts[file.path] || 0;
+      return '<button class="file-item' + (isActive ? " is-active" : "") + '" type="button" data-open-file="' + esc(file.path) + '"' +
+        (isActive ? ' aria-current="true"' : "") + ' title="' + esc(file.path) + '">' +
+        '<span class="file-kind-dot" style="--kind:' + km.color + '" aria-hidden="true"></span>' +
+        '<span class="file-item-text"><span class="file-item-name">' + esc(name) + '</span>' +
+        '<span class="file-item-dir">' + esc(dir) + ' · ' + file.lines + ' L</span></span>' +
+        (notes ? '<span class="file-item-badge" title="' + notes + ' open comment' + (notes === 1 ? "" : "s") + '">' + notes + '</span>' : '') +
+        '</button>';
+    }).join("");
+  }
+
+  function renderFilePaper(file) {
+    var km = kindMeta(file.kind);
+    var kindEl = $("context-file-kind");
+    kindEl.textContent = km.label;
+    kindEl.style.setProperty("--kind", km.color);
+    $("context-file-path").textContent = file.path;
+    $("context-file-meta").textContent = file.lines + (file.lines === 1 ? " line" : " lines") + " · " + formatBytes(file.bytes) + (file.truncated ? " · truncated for display" : "");
+    $("context-empty").hidden = true;
+    var rendered = $("file-rendered");
+    rendered.hidden = false;
+    if (!file.content.trim()) {
+      rendered.innerHTML = '<p class="md-empty">This context file is currently empty.</p>';
+    } else if (/\.(md|markdown|txt)$/i.test(file.path) || file.kind === "active") {
+      rendered.innerHTML = renderMarkdown(file.content);
+    } else {
+      rendered.innerHTML = "<pre><code>" + esc(file.content) + "</code></pre>";
+    }
+  }
+
+  function updateSideFile(file, comments) {
+    if (!file) {
+      $("side-file-kind").textContent = "—";
+      $("side-file-path").textContent = "—";
+      $("side-file-lines").textContent = "—";
+      $("side-file-bytes").textContent = "—";
+      $("side-file-comments").textContent = "0 open · 0 total";
+      $("side-file-note").textContent = "No context file selected.";
+      return;
+    }
+    var km = kindMeta(file.kind);
+    var own = (comments || []).filter(function (c) { return c.file === file.path; });
+    var open = own.filter(function (c) { return c.status === "open"; }).length;
+    $("side-file-kind").textContent = km.label;
+    $("side-file-path").textContent = file.path;
+    $("side-file-lines").textContent = file.lines + (file.truncated ? "+" : "");
+    $("side-file-bytes").textContent = formatBytes(file.bytes);
+    $("side-file-comments").textContent = open + " open · " + own.length + " total";
+    $("side-file-note").textContent = file.truncated
+      ? "Long file — the board shows the first chunk. Agents read the full file from disk."
+      : "Highlight any passage to leave a note in the agent inbox.";
+  }
+
+  function commentCardHtml(c) {
+    var open = c.status === "open";
+    var t = relTime(c.updated_at);
+    var replies = c.replies.length
+      ? '<div class="comment-replies">' + c.replies.map(function (r) {
+          return '<div class="comment-reply"><div class="comment-reply-head">' + avatarHtml(r.author) +
+            '<span class="comment-author">' + esc(r.author) + '</span>' +
+            '<span class="comment-time" title="' + esc(fullDate(r.created_at)) + '">' + esc(relTime(r.created_at).text) + '</span></div>' +
+            '<p class="comment-reply-body">' + esc(r.body) + '</p></div>';
+        }).join("") + "</div>"
+      : "";
+    var actions = '<div class="comment-actions">' +
+      '<button class="comment-action" type="button" data-copy-comment="' + esc(c.id) + '"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy for agent</button>' +
+      (isHttp()
+        ? '<button class="comment-action" type="button" data-reply-comment="' + esc(c.id) + '">Reply</button>' +
+          '<button class="comment-action" type="button" data-resolve-comment="' + esc(c.id) + '" data-next-status="' + (open ? "resolved" : "open") + '">' +
+          (open ? "Mark resolved" : "Reopen") + "</button>"
+        : "") +
+      "</div>";
+    var replyForm = ui.replyTo === c.id
+      ? '<div class="comment-reply-form" data-reply-form="' + esc(c.id) + '">' +
+          '<textarea class="textarea reply-input" data-reply-body="' + esc(c.id) + '" maxlength="8000" placeholder="Reply to this comment for the backlog…"></textarea>' +
+          '<div class="composer-foot">' +
+            '<input class="input composer-author" data-reply-author="' + esc(c.id) + '" maxlength="60" placeholder="Your name (optional)" autocomplete="off" />' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-reply-cancel="' + esc(c.id) + '">Cancel</button>' +
+            '<button class="btn btn-primary btn-sm" type="button" data-reply-send="' + esc(c.id) + '">Send reply</button>' +
+          '</div></div>'
+      : "";
+    return '<article class="comment-card is-' + c.status + '" data-comment-id="' + esc(c.id) + '">' +
+      '<div class="comment-top"><span class="comment-id">' + esc(c.id) + '</span>' +
+      '<span class="comment-status is-' + c.status + '">' + (open ? "Open" : "Resolved") + '</span>' +
+      '<span class="comment-time" title="' + esc(fullDate(c.updated_at)) + '">' + esc(t.text) + "</span></div>" +
+      '<button class="comment-file" type="button" data-open-file="' + esc(c.file) + '" title="Open ' + esc(c.file) + '">' +
+      '<svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span>' + esc(c.file) + "</span></button>" +
+      '<blockquote class="comment-quote">' + esc(c.quote) + "</blockquote>" +
+      '<p class="comment-body">' + esc(c.body) + "</p>" +
+      '<div class="comment-author-row">' + avatarHtml(c.author) + '<span class="comment-author">' + esc(c.author) + "</span></div>" +
+      replies + actions + replyForm +
+      "</article>";
+  }
+
+  function renderInbox() {
+    var list = $("comment-list");
+    if (!list) return;
+    var comments = data.comments || [];
+    var open = comments.filter(function (c) { return c.status === "open"; }).length;
+    $("inbox-count").textContent = open + " open · " + comments.length + " total";
+    var filter = ui.commentFilter;
+    var filtered = filter === "all" ? comments : comments.filter(function (c) { return c.status === filter; });
+    document.querySelectorAll("#inbox-filters [data-comment-filter]").forEach(function (btn) {
+      var on = btn.getAttribute("data-comment-filter") === filter;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var html = !filtered.length
+      ? '<div class="comment-empty">' + (comments.length
+          ? "No " + esc(filter) + " comments in the inbox."
+          : "No comments yet. Select any passage in a context file and click <strong>Comment</strong> to leave a note for agents.") + "</div>"
+      : filtered.map(commentCardHtml).join("");
+    var sig = filter + "|" + (ui.replyTo || "") + "|" + html;
+    if (sig === ui.inboxSignature) return;
+    ui.inboxSignature = sig;
+    list.innerHTML = html;
+    if (ui.replyTo) {
+      var input = list.querySelector('[data-reply-body="' + ui.replyTo + '"]');
+      if (input) setTimeout(function () { input.focus(); }, 20);
+    }
+  }
+
   function renderContext() {
-    var md = String(data.active_md || "").trim();
-    $("active-rendered").innerHTML = md
-      ? renderMarkdown(data.active_md)
-      : '<p class="md-empty">No ACTIVE.md content yet. Run <code>forgeflow track sync</code> in the repo to generate the rolling context window.</p>';
-    $("copy-md-btn").disabled = !md;
+    var files = data.context_files || [];
+    var selected = currentContextFile();
+    renderFileList(files);
+    var comments = data.comments || [];
+    if (!selected) {
+      ui.contextSignature = "";
+      var kindEl = $("context-file-kind");
+      kindEl.textContent = "CONTEXT";
+      kindEl.style.removeProperty("--kind");
+      $("context-file-path").textContent = "No context files";
+      $("context-file-meta").textContent = "";
+      $("context-empty").hidden = true;
+      var rendered = $("file-rendered");
+      rendered.hidden = true;
+      rendered.innerHTML = "";
+      var empty = $("context-empty");
+      empty.hidden = false;
+      empty.innerHTML = 'No context files found yet. Run <code>forgeflow track sync</code> in the repo to create <code>.workflow/ACTIVE.md</code>, or add an <code>AGENTS.md</code>.';
+      $("copy-md-btn").disabled = true;
+      $("copy-path-btn").disabled = true;
+      updateSideFile(null, comments);
+    } else {
+      var sig = selected.path + "|" + selected.content.length + "|" + hashString(selected.content) + "|" + (selected.truncated ? "1" : "0");
+      if (sig !== ui.contextSignature) {
+        var prevPath = $("context-file-path").textContent;
+        if (prevPath && prevPath !== selected.path) {
+          closeCommentComposer();
+          hideSelectionBar();
+        }
+        ui.contextSignature = sig;
+        renderFilePaper(selected);
+      }
+      $("copy-md-btn").disabled = !selected.content.trim();
+      $("copy-path-btn").disabled = false;
+      updateSideFile(selected, comments);
+    }
+    renderInbox();
+  }
+
+  function currentSelectedFile() {
+    var files = data.context_files || [];
+    for (var i = 0; i < files.length; i++) if (files[i].path === ui.contextFile) return files[i];
+    return null;
+  }
+
+  function openContextFile(path) {
+    var rel = normalizeRelPath(path);
+    if (!rel) return;
+    ui.contextFile = rel;
+    closeCommentComposer();
+    hideSelectionBar();
+    if (ui.tab !== "context") setTab("context");
+    renderContext();
+    if (typeof syncUrlState === "function") syncUrlState();
+  }
+
+  function selectionInRendered() {
+    var rendered = $("file-rendered");
+    if (!rendered) return "";
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+    var range = sel.getRangeAt(0);
+    var node = range.commonAncestorContainer;
+    if (node && node.nodeType !== 1) node = node.parentNode;
+    if (!node || !rendered.contains(node)) return "";
+    return String(sel.toString() || "").trim();
+  }
+
+  function hideSelectionBar() {
+    var bar = $("sel-bar");
+    if (bar) bar.hidden = true;
+    ui.selectionDraft = "";
+  }
+
+  function updateSelectionBar() {
+    var composer = $("comment-composer");
+    if (ui.tab !== "context" || (composer && !composer.hidden)) { hideSelectionBar(); return; }
+    var text = selectionInRendered();
+    if (!text) { hideSelectionBar(); return; }
+    text = text.slice(0, 4000);
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) { hideSelectionBar(); return; }
+    var rect = sel.getRangeAt(0).getBoundingClientRect();
+    var bar = $("sel-bar");
+    if (!bar) return;
+    ui.selectionDraft = text;
+    $("sel-bar-quote").textContent = "“" + text.replace(/\s+/g, " ").slice(0, 72) + (text.length > 72 ? "…" : "") + "”";
+    bar.hidden = false;
+    var width = Math.min(340, window.innerWidth - 24);
+    var left = Math.max(width / 2 + 12, Math.min(window.innerWidth - width / 2 - 12, rect.left + rect.width / 2));
+    var top = rect.bottom + 10;
+    if (top + 48 > window.innerHeight) top = Math.max(12, rect.top - 52);
+    bar.style.left = left + "px";
+    bar.style.top = top + "px";
+  }
+
+  function openCommentComposer(quote, filePath) {
+    var selected = currentSelectedFile();
+    var target = normalizeRelPath(filePath || (selected && selected.path) || "");
+    if (!target) { showToast("Open a context file first", true); return; }
+    if (ui.contextFile !== target) openContextFile(target);
+    ui.pendingQuote = String(quote || "").trim().slice(0, 4000);
+    if (!ui.pendingQuote) { showToast("Select a passage to comment on first", true); return; }
+    if (!isHttp()) { showToast("Live board needed to post — run `forgeflow board --open`", true); return; }
+    $("composer-quote").textContent = ui.pendingQuote;
+    $("comment-body").value = "";
+    var composer = $("comment-composer");
+    composer.hidden = false;
+    if (composer.scrollIntoView) { try { composer.scrollIntoView({ block: "nearest" }); } catch (_) {} }
+    setTimeout(function () { $("comment-body").focus(); }, 40);
+  }
+
+  function closeCommentComposer() {
+    var composer = $("comment-composer");
+    if (composer) composer.hidden = true;
+    ui.pendingQuote = "";
+    var body = $("comment-body");
+    if (body) body.value = "";
+  }
+
+  function copyCommentPrompt(id) {
+    var c = null;
+    (data.comments || []).forEach(function (entry) { if (entry.id === id) c = entry; });
+    if (!c) return;
+    var lines = [
+      "ForgeFlow agent comment " + c.id + " (" + c.status + ") on " + c.file,
+      "",
+      "Highlighted passage:",
+      c.quote.split(/\r?\n/).map(function (l) { return "> " + l; }).join("\n"),
+      "",
+      "Comment from " + c.author + ":",
+      c.body
+    ];
+    if (c.replies.length) {
+      lines.push("", "Replies:");
+      c.replies.forEach(function (r) { lines.push("- " + r.author + ": " + r.body); });
+    }
+    lines.push("", "Reply with forgeflow MCP comments_reply (id: " + c.id + ").");
+    copyText(lines.join("\n"), "Comment copied — paste it to your agent");
   }
 
   function dayKey(d) { return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
@@ -2029,7 +2754,7 @@ a { color: inherit; }
   /* ---------- Tabs, drawer, modal, copy, live polling ---------- */
   var TAB_META = {
     board: { crumb: "Notice Board", placeholder: "Search tasks, IDs, agents, notes…", kbd: "/" },
-    context: { crumb: "Active context", placeholder: "Search on Board or History", kbd: "" },
+    context: { crumb: "Context & inbox", placeholder: "Search on Board or History", kbd: "" },
     history: { crumb: "History", placeholder: "Search history by ID, title, agent, note…", kbd: "/" }
   };
 
@@ -2061,11 +2786,43 @@ a { color: inherit; }
     if (ui.openId) renderDrawer();
   }
 
+  function syncUrlState() {
+    if (!isHttp() || !history.replaceState) return;
+    var params = new URLSearchParams();
+    if (ui.tab !== "board") params.set("tab", ui.tab);
+    if (ui.tab === "context" && ui.contextFile) params.set("file", ui.contextFile);
+    if (ui.openId) params.set("item", ui.openId);
+    var qs = params.toString();
+    try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "")); } catch (_) {}
+  }
+
+  function parseDeepParams() {
+    var params = new URLSearchParams(location.search || "");
+    var hash = String(location.hash || "").replace(/^#\/?/, "");
+    if (hash && hash.indexOf("=") !== -1) {
+      var hp = new URLSearchParams(hash);
+      hp.forEach(function (v, k) { if (!params.has(k)) params.set(k, v); });
+    }
+    return params;
+  }
+
+  function readDeepLink() {
+    var params = parseDeepParams();
+    var tab = String(params.get("tab") || "").trim().toLowerCase();
+    var file = normalizeRelPath(params.get("file") || "");
+    var item = String(params.get("item") || "").trim();
+    if (["board", "context", "history"].indexOf(tab) !== -1) ui.tab = tab;
+    if (file) { ui.contextFile = file; if (!tab) ui.tab = "context"; }
+    else if (item && !tab) ui.tab = "board";
+    return { file: file, item: item };
+  }
+
   function setTab(tab) {
     if (["board", "context", "history"].indexOf(tab) === -1 || ui.tab === tab) return;
     if (ui.openId) closeDrawer();
     ui.tab = tab;
     applyTabUi();
+    syncUrlState();
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     try { window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); } catch (_) { window.scrollTo(0, 0); }
   }
@@ -2133,6 +2890,7 @@ a { color: inherit; }
     $("drawer-backdrop").setAttribute("aria-hidden", "false");
     $("drawer").classList.add("is-open");
     document.body.style.overflow = "hidden";
+    syncUrlState();
     setTimeout(function () { if (ui.openId) $("drawer-close").focus(); }, 70);
   }
 
@@ -2143,6 +2901,7 @@ a { color: inherit; }
     $("drawer-backdrop").setAttribute("aria-hidden", "true");
     $("drawer").classList.remove("is-open");
     if (!ui.modalOpen) document.body.style.overflow = "";
+    syncUrlState();
     var target = ui.lastFocus;
     ui.lastFocus = null;
     if (target && typeof target.focus === "function" && document.contains(target)) {
@@ -2308,6 +3067,96 @@ a { color: inherit; }
     document.addEventListener("visibilitychange", function () { if (!document.hidden) pollLive(); });
   }
 
+  function postComment(payload) {
+    return fetch("/api/comments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        if (!res.ok) throw new Error(json.error || ("HTTP " + res.status));
+        return json;
+      });
+    });
+  }
+
+  function applyCommentResult(res, message) {
+    if (res && res.state) {
+      data = normalizeState(res.state);
+      ui.live.signature = JSON.stringify(data);
+      setLive("live", "Live");
+    }
+    ui.inboxSignature = "";
+    renderAll();
+    showToast(message);
+  }
+
+  function submitNewComment() {
+    if (ui.commentBusy) return;
+    var bodyEl = $("comment-body");
+    var body = bodyEl.value.trim();
+    if (!body) { showToast("Write a comment first", true); bodyEl.focus(); return; }
+    var selected = currentSelectedFile();
+    if (!selected || !ui.pendingQuote) { showToast("Select a passage in a context file first", true); return; }
+    if (!isHttp()) { showToast("Live board needed — run `forgeflow board --open`", true); return; }
+    var author = $("comment-author").value.trim();
+    ui.commentBusy = true;
+    $("comment-submit").disabled = true;
+    postComment({ action: "add", file: selected.path, quote: ui.pendingQuote, body: body, author: author })
+      .then(function (res) {
+        try { if (author) localStorage.setItem("ff-comment-author", author); } catch (_) {}
+        closeCommentComposer();
+        applyCommentResult(res, "Comment " + ((res.comment && res.comment.id) || "") + " added to the agent inbox");
+      })
+      .catch(function (err) { showToast(err.message || "Could not add comment", true); })
+      .then(function () { ui.commentBusy = false; $("comment-submit").disabled = false; });
+  }
+
+  function resolveComment(id, nextStatus, btn) {
+    if (!isHttp()) { showToast("Live board needed to resolve comments", true); return; }
+    if (btn) btn.disabled = true;
+    postComment({ action: "resolve", id: id, status: nextStatus })
+      .then(function (res) {
+        applyCommentResult(res, "Comment " + id + (nextStatus === "resolved" ? " marked resolved" : " reopened"));
+      })
+      .catch(function (err) {
+        if (btn) btn.disabled = false;
+        showToast(err.message || "Could not update comment", true);
+      });
+  }
+
+  function sendReply(id, btn) {
+    var form = document.querySelector('[data-reply-form="' + id + '"]');
+    if (!form) return;
+    var textarea = form.querySelector("[data-reply-body]");
+    var authorEl = form.querySelector("[data-reply-author]");
+    var body = textarea ? textarea.value.trim() : "";
+    if (!body) { showToast("Write a reply first", true); if (textarea) textarea.focus(); return; }
+    if (!isHttp()) { showToast("Live board needed to reply", true); return; }
+    var author = authorEl ? authorEl.value.trim() : "";
+    if (btn) btn.disabled = true;
+    ui.replyTo = null;
+    postComment({ action: "reply", id: id, body: body, author: author })
+      .then(function (res) {
+        try { if (author) localStorage.setItem("ff-comment-author", author); } catch (_) {}
+        applyCommentResult(res, "Reply added to " + id);
+      })
+      .catch(function (err) {
+        ui.replyTo = id;
+        ui.inboxSignature = "";
+        renderInbox();
+        showToast(err.message || "Could not send reply", true);
+      });
+  }
+
+  var selectionTimer = null;
+  function scheduleSelectionBar() {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(function () {
+      if (ui.tab === "context" && !ui.modalOpen && !ui.openId) updateSelectionBar();
+    }, 90);
+  }
+
   /* ---------- Events ---------- */
   document.addEventListener("click", function (e) {
     var t = e.target;
@@ -2348,6 +3197,50 @@ a { color: inherit; }
     var phaseBtn = t.closest("#phase-pills [data-phase]");
     if (phaseBtn) { ui.phase = phaseBtn.getAttribute("data-phase"); renderBoard(); return; }
 
+    var openFile = t.closest("[data-open-file]");
+    if (openFile) { openContextFile(openFile.getAttribute("data-open-file")); return; }
+
+    var commentFilter = t.closest("#inbox-filters [data-comment-filter]");
+    if (commentFilter) {
+      ui.commentFilter = commentFilter.getAttribute("data-comment-filter") || "all";
+      ui.inboxSignature = "";
+      renderInbox();
+      return;
+    }
+
+    var copyComment = t.closest("[data-copy-comment]");
+    if (copyComment) { copyCommentPrompt(copyComment.getAttribute("data-copy-comment")); return; }
+
+    var resolveBtn = t.closest("[data-resolve-comment]");
+    if (resolveBtn) {
+      resolveComment(resolveBtn.getAttribute("data-resolve-comment"), resolveBtn.getAttribute("data-next-status"), resolveBtn);
+      return;
+    }
+
+    var replyBtn = t.closest("[data-reply-comment]");
+    if (replyBtn) {
+      var rid = replyBtn.getAttribute("data-reply-comment");
+      ui.replyTo = ui.replyTo === rid ? null : rid;
+      ui.inboxSignature = "";
+      renderInbox();
+      return;
+    }
+
+    var replyCancel = t.closest("[data-reply-cancel]");
+    if (replyCancel) { ui.replyTo = null; ui.inboxSignature = ""; renderInbox(); return; }
+
+    var replySend = t.closest("[data-reply-send]");
+    if (replySend) { sendReply(replySend.getAttribute("data-reply-send"), replySend); return; }
+
+    var selBtn = t.closest("#sel-comment-btn");
+    if (selBtn) {
+      var quoted = ui.selectionDraft;
+      if (!quoted) { showToast("Select a passage first", true); return; }
+      hideSelectionBar();
+      openCommentComposer(quoted);
+      return;
+    }
+
     var railBtn = t.closest(".rail-btn[data-tab]");
     if (railBtn) { setTab(railBtn.getAttribute("data-tab")); return; }
   });
@@ -2356,6 +3249,9 @@ a { color: inherit; }
     if (e.key === "Escape") {
       if (ui.modalOpen) { e.preventDefault(); closeModal(); return; }
       if (ui.openId) { e.preventDefault(); closeDrawer(); return; }
+      var composer = $("comment-composer");
+      if (composer && !composer.hidden) { e.preventDefault(); closeCommentComposer(); return; }
+      if (ui.replyTo) { e.preventDefault(); ui.replyTo = null; ui.inboxSignature = ""; renderInbox(); return; }
       if (document.activeElement === $("search") && $("search").value) {
         $("search").value = "";
         ui.search = "";
@@ -2418,9 +3314,33 @@ a { color: inherit; }
   });
 
   $("copy-md-btn").addEventListener("click", function () {
-    if (!data.active_md.trim()) { showToast("Nothing to copy yet — run forgeflow track sync", true); return; }
-    copyText(data.active_md, "ACTIVE.md markdown copied", "Could not copy markdown");
+    var file = currentSelectedFile();
+    if (!file || !file.content.trim()) { showToast("Nothing to copy from this file", true); return; }
+    copyText(file.content, file.path + " copied", "Could not copy file");
   });
+
+  $("copy-path-btn").addEventListener("click", function () {
+    var file = currentSelectedFile();
+    if (!file) { showToast("No context file selected", true); return; }
+    copyText(file.path, "Path copied: " + file.path);
+  });
+
+  $("file-search").addEventListener("input", function (e) {
+    ui.fileSearch = e.target.value || "";
+    renderFileList(data.context_files || []);
+  });
+
+  $("comment-submit").addEventListener("click", submitNewComment);
+  $("comment-cancel").addEventListener("click", closeCommentComposer);
+  $("comment-cancel-x").addEventListener("click", closeCommentComposer);
+  $("comment-body").addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); submitNewComment(); }
+  });
+  $("sel-bar").addEventListener("mousedown", function (e) { e.preventDefault(); });
+
+  document.addEventListener("selectionchange", scheduleSelectionBar);
+  $("file-rendered").addEventListener("mouseup", scheduleSelectionBar);
+  $("file-rendered").addEventListener("keyup", scheduleSelectionBar);
 
   $("drawer-close").addEventListener("click", closeDrawer);
   $("drawer-backdrop").addEventListener("click", closeDrawer);
@@ -2443,13 +3363,34 @@ a { color: inherit; }
 
   function init() {
     $("search").value = ui.search;
+    var deep = readDeepLink();
+    var missingFile = "", missingItem = "";
+    if (deep.file && !(data.context_files || []).some(function (f) { return f.path === deep.file; })) {
+      missingFile = deep.file;
+      deep.file = "";
+      ui.contextFile = null;
+    }
+    if (deep.item && !findItem(deep.item)) {
+      missingItem = deep.item;
+      deep.item = "";
+    }
+    try {
+      var savedAuthor = localStorage.getItem("ff-comment-author");
+      if (savedAuthor) $("comment-author").value = savedAuthor;
+    } catch (_) {}
     applyTabUi();
     renderAll();
+    if (missingFile) showToast("Context file not found: " + missingFile, true);
+    if (deep.file) ui.contextFile = deep.file;
+    if (missingItem) showToast("Tracker item not found: " + missingItem, true);
+    if (deep.item) openDrawer(deep.item);
+    if (missingFile || missingItem) renderContext();
     ui.live.signature = JSON.stringify(data);
     if (isHttp()) {
       setLive("live", "Connecting");
       pollLive();
       schedulePoll();
+      syncUrlState();
     } else {
       setLive("snapshot", "Snapshot");
     }
