@@ -3,7 +3,10 @@ name = "forgeflow-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Core workflow engine, cross-agent installer, AGENTS.md injector, sharded tracker, and global project registry for ForgeFlow."
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Core workflow engine, cross-agent installer, MCP config wiring, AGENTS.md injector, sharded tracker, and global project registry for ForgeFlow."
 
 [dependencies]
 anyhow.workspace = true

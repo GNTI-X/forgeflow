@@ -3,6 +3,9 @@ name = "forgeflow"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
 description = "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board, and EmbeddingGemma 2 MCP context indexer."
 
 [[bin]]

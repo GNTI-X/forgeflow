@@ -3,6 +3,9 @@ name = "forgeflow-indexer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
 description = "Sub-second BLAKE3 incremental context indexer, EmbeddingGemma 2 ONNX runtime, SQLite vector/FTS5 store, and MCP stdio server."
 
 [features]

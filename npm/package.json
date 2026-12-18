@@ -1,27 +1,45 @@
 {
-  "name": "forgeflow",
+  "name": "@gnti-x/forgeflow",
   "version": "0.1.0",
   "description": "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board & EmbeddingGemma 2 context indexer (native Rust binary).",
   "license": "MIT",
+  "author": "ForgeFlow Contributors",
+  "homepage": "https://github.com/GNTI-X/forgeflow#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GNTI-X/forgeflow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GNTI-X/forgeflow/issues"
+  },
   "bin": {
     "forgeflow": "./bin/forgeflow.js"
   },
   "files": [
     "bin/forgeflow.js",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "ai",
     "coding-agent",
+    "agent-skills",
     "opencode",
     "claude-code",
     "antigravity",
     "cursor",
+    "codex",
+    "gemini-cli",
+    "windsurf",
     "mcp",
-    "skills",
+    "workflow",
+    "tracker",
     "embeddinggemma"
   ]
 }

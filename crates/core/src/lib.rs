@@ -4,6 +4,7 @@ pub mod agents;
 pub mod agents_md;
 pub mod board;
 pub mod config;
+pub mod mcp_config;
 pub mod registry;
 pub mod tracker;
 

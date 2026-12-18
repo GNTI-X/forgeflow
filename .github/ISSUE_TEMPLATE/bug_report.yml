@@ -1,0 +1,85 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **do not** include secrets, tokens, or private code.
+        For security vulnerabilities, use our [Security Policy](https://github.com/GNTI-X/forgeflow/security/policy) instead of a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, including what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, repo state, or config snippets that reproduce the issue.
+      placeholder: |
+        1. Run `forgeflow init ...`
+        2. Run `forgeflow connect ...`
+        3. See error
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ForgeFlow version
+      description: Output of `forgeflow --version`
+      placeholder: forgeflow 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install ForgeFlow?
+      options:
+        - install.sh
+        - install.ps1
+        - npx @gnti-x/forgeflow
+        - cargo install / built from source
+        - GitHub Release download
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS / architecture
+      placeholder: Ubuntu 24.04 x86_64, macOS 15 arm64, Windows 11 x64
+    validations:
+      required: true
+  - type: checkboxes
+    id: agents
+    attributes:
+      label: Which coding agent(s) are involved?
+      options:
+        - label: OpenCode
+        - label: Claude Code
+        - label: Cursor
+        - label: Codex
+        - label: Gemini CLI
+        - label: Antigravity
+        - label: Windsurf / Devin Desktop
+        - label: Cline
+        - label: Other / not agent-specific
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output / logs
+      description: Paste output from `forgeflow doctor`, command errors, or generated config (redact secrets).
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else that helps explain the problem.
+    validations:
+      required: false
