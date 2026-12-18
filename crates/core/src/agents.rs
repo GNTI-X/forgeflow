@@ -135,8 +135,8 @@ pub fn detect_agents(root: &Path) -> Vec<CodingAgent> {
         (CodingAgent::GeminiCli, &[".gemini"], &[".gemini"]),
         (
             CodingAgent::Windsurf,
-            &[".windsurf", ".windsurfrules"],
-            &[".codeium/windsurf"],
+            &[".windsurf", ".windsurfrules", ".devin"],
+            &[".codeium/windsurf", ".devin"],
         ),
         (CodingAgent::Cline, &[".clinerules"], &[".cline"]),
     ];
@@ -204,11 +204,6 @@ pub fn install_skills(
                 hooks_written.push(p);
             }
         }
-        if agents.contains(&CodingAgent::OpenCode) {
-            if let Some(p) = merge_opencode_config(root)? {
-                hooks_written.push(p);
-            }
-        }
         if let Some(p) = install_git_post_commit_hook(root)? {
             hooks_written.push(p);
         }
@@ -271,73 +266,6 @@ fn merge_claude_hooks(root: &Path) -> Result<Option<PathBuf>> {
 
     fs::create_dir_all(&claude_dir)?;
     fs::write(&path, serde_json::to_string_pretty(&settings)? + "\n")?;
-    Ok(Some(path))
-}
-
-/// Merge ForgeFlow's local MCP server and session-bootstrap `instructions`
-/// (AGENTS.md + .workflow/ACTIVE.md) into the project's `opencode.json`.
-/// Preserves existing keys and is idempotent.
-fn merge_opencode_config(root: &Path) -> Result<Option<PathBuf>> {
-    let asset = EMBEDDED_ASSETS
-        .get_file("hooks/opencode-hooks.json")
-        .context("Missing embedded hooks/opencode-hooks.json")?;
-    let snippet: serde_json::Value = serde_json::from_slice(asset.contents())?;
-
-    let root_cfg = root.join("opencode.json");
-    let dot_cfg = root.join(".opencode").join("opencode.json");
-    let path = if root_cfg.exists() {
-        root_cfg
-    } else if dot_cfg.exists() {
-        dot_cfg
-    } else {
-        root_cfg
-    };
-
-    let mut cfg: serde_json::Value = if path.exists() {
-        match serde_json::from_str(&fs::read_to_string(&path)?) {
-            Ok(v) => v,
-            Err(_) => return Ok(None),
-        }
-    } else {
-        serde_json::json!({})
-    };
-    let Some(obj) = cfg.as_object_mut() else {
-        return Ok(None);
-    };
-
-    if let Some(server) = snippet.pointer("/mcp/servers/forgeflow") {
-        let mcp_val = obj
-            .entry("mcp".to_string())
-            .or_insert_with(|| serde_json::json!({}));
-        if let Some(mcp_obj) = mcp_val.as_object_mut() {
-            let servers_val = mcp_obj
-                .entry("servers".to_string())
-                .or_insert_with(|| serde_json::json!({}));
-            if let Some(servers_obj) = servers_val.as_object_mut() {
-                servers_obj
-                    .entry("forgeflow".to_string())
-                    .or_insert_with(|| server.clone());
-            }
-        }
-    }
-
-    if let Some(instructions) = snippet.get("instructions").and_then(|v| v.as_array()) {
-        let arr_val = obj
-            .entry("instructions".to_string())
-            .or_insert_with(|| serde_json::json!([]));
-        if let Some(arr) = arr_val.as_array_mut() {
-            for item in instructions {
-                if !arr.contains(item) {
-                    arr.push(item.clone());
-                }
-            }
-        }
-    }
-
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(&path, serde_json::to_string_pretty(&cfg)? + "\n")?;
     Ok(Some(path))
 }
 
@@ -420,11 +348,21 @@ mod tests {
         assert!(claude.contains("forgeflow status --compact"));
         assert!(claude.contains("forgeflow index --quiet --changed-only"));
 
-        // OpenCode config gets the local MCP server and session-bootstrap instructions.
+        // MCP configs are wired into each agent's real config files.
+        let report = crate::mcp_config::install_mcp_configs(
+            dir.path(),
+            &[CodingAgent::OpenCode, CodingAgent::ClaudeCode],
+            false,
+        )
+        .unwrap();
+        assert_eq!(report.configured(), 2);
         let oc = fs::read_to_string(dir.path().join("opencode.json")).unwrap();
         assert!(oc.contains("\"forgeflow\""));
         assert!(oc.contains("\"mcp\""));
         assert!(oc.contains(".workflow/ACTIVE.md"));
+        let mcp = fs::read_to_string(dir.path().join(".mcp.json")).unwrap();
+        assert!(mcp.contains("\"forgeflow\""));
+        assert!(mcp.contains("\"mcp\""));
     }
 
     #[test]
@@ -452,12 +390,14 @@ mod tests {
 
         let agents = [CodingAgent::ClaudeCode, CodingAgent::OpenCode];
         install_skills(dir.path(), &agents, false, true).unwrap();
+        crate::mcp_config::install_mcp_configs(dir.path(), &agents, false).unwrap();
         let first_claude = fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();
         let first_oc = fs::read_to_string(dir.path().join("opencode.json")).unwrap();
         let first_hook = fs::read_to_string(dir.path().join(".git/hooks/post-commit")).unwrap();
 
         // Second run must not duplicate anything.
         install_skills(dir.path(), &agents, false, true).unwrap();
+        crate::mcp_config::install_mcp_configs(dir.path(), &agents, false).unwrap();
         assert_eq!(
             first_claude,
             fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap()

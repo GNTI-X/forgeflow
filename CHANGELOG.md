@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+### Added
+
+- Universal coding-agent workflow CLI (`forgeflow`) that auto-detects OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, and Cline, and installs all 9 phase skills (`/scope`, `/audit`, `/architect`, `/develop`, `/check`, `/test`, `/document`, `/sync`, `/debug`).
+- Non-destructive managed `AGENTS.md` router block with a 170-line budget and phase workflow bootstrap.
+- First-class OpenCode integration: merges `mcp.servers.forgeflow` and `instructions: ["AGENTS.md", ".workflow/ACTIVE.md"]` into `opencode.json` (or `.opencode/opencode.json`) while preserving existing config.
+- Automatic MCP config wiring for Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), Gemini CLI (`.gemini/settings.json`), Antigravity (`.agents/mcp_config.json`), Codex (`.codex/config.toml` managed block), and Windsurf/Devin Desktop (`.devin/mcp_config.json`); Cline prints manual guidance.
+- `forgeflow connect` command to wire/re-wire MCP configs for detected or chosen agents, with `--all-agents` and `--global` scopes.
+- Lifecycle hooks merged into real agent config files: Claude Code `SessionStart`/`PostToolUse` hooks in `.claude/settings.json`, and an executable `.git/hooks/post-commit` hook (non-destructive append) that syncs the tracker and incrementally re-indexes.
+- Sharded, append-only project tracker (`.workflow/tracker.jsonl` + per-feature plan files), capped `.workflow/ACTIVE.md` (≤120 lines), and global project registry.
+- Zero-build static HTML Notice Board plus live local server (`forgeflow board --serve`) with `/api/state` and `/board-data.js`.
+- Optional BLAKE3 incremental context indexer with SQLite FTS5 + vector hybrid search, and MCP stdio server exposing `context_search`, `context_reindex`, `tracker_query`, `tracker_log`, and `project_status`.
+- Optional in-process EmbeddingGemma 2 ONNX runtime (`--features onnx`; text-only 270M and multimodal 440M modes) with no Ollama or Python dependency.
+- Optional `anomalyco/rune` multi-project desktop dashboard (`desktop/`), excluded from the default workspace build.
+- Installers (`scripts/install.sh`, `scripts/install.ps1`) with optional pinned versions and SHA256 verification, plus an npm launcher (`@gnti-x/forgeflow`).
+- Tag-driven release workflow building Linux x64/ARM64, macOS ARM64/x64, and Windows x64 binaries with `SHA256SUMS`, GitHub Release notes, and optional npm publishing; CI on Linux/macOS/Windows plus version/packaging checks.
+- Project docs and governance: README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, issue/PR templates, Dependabot, and release guide.
+
+### Fixed
+
+- Preserve the existing tracker agent on `forgeflow track update` unless `--agent` is explicitly supplied.
+- Serve `/board-data.js` with a JavaScript content type from `forgeflow board --serve`.
+- Pinned `ort`/`ort-sys` to `2.0.0-rc.9` in `Cargo.lock` and `crates/indexer/Cargo.toml` so `--features onnx` compiles reliably.
+- Fixed clippy `chunks_exact` lint in the indexer and formatted the workspace so CI passes.

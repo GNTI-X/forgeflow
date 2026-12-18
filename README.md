@@ -1,64 +1,155 @@
 # ForgeFlow
 
-**Universal agentic engineering workflow CLI, scalable sharded project tracker, zero-build HTML Notice Board, and opt-in EmbeddingGemma 2 ONNX context indexer (zero Ollama) for every coding agent.**
+**Universal engineering workflow + durable project memory for every coding agent.**
 
-Works seamlessly with **OpenCode, Antigravity, Claude Code, Cursor, Codex, Gemini CLI, Windsurf, and Cline**.
-
----
-
-## Why ForgeFlow?
-- **One command, every coding agent**: Auto-detects installed agents and installs all 9 canonical `SKILL.md` phase workflows (`/scope`, `/audit`, `/architect`, `/develop`, `/check`, `/test`, `/document`, `/sync`, `/debug`) plus lifecycle hooks.
-- **Zero context rot**: Injects an idempotent managed block into `AGENTS.md` (with a 170-line rot guard) and supports both **greenfield** and **brownfield** repos.
-- **Scales to 10,000+ tracker items**: Stores history in append-only `.workflow/tracker.jsonl` + sharded `.workflow/plans/NNN-feature.md`, while auto-generating a capped `.workflow/ACTIVE.md` (<=120 lines) that agents read by default.
-- **Local HTML Notice Board**: Zero-build `.workflow/board.html` (or live `forgeflow board --serve`) gives humans a visual Kanban board and activity timeline without adding a single token to agent prompts.
-- **Opt-In EmbeddingGemma 2 Indexer + MCP Server (No Ollama)**: In-process Rust ONNX runtime (`onnx-community/embeddinggemma-2-ONNX`) with **Text-only (`270M q4`, ~175 MB)** or **Multimodal (`440M` text + images)** modes, BLAKE3 incremental hashing (only changed files re-embed), bundled SQLite FTS5 + 256d MRL vector search, and a built-in stdio MCP server (`forgeflow mcp`).
-- **Optional Native Multi-Project Dashboard (`desktop/`)**: Powered by [`anomalyco/rune`](https://github.com/anomalyco/rune), reading `~/.config/forgeflow/projects.json` so you can monitor all your projects, notice boards, and context files in one GPU-rendered Rust app.
+One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, a scalable task tracker, a capped session bootstrap, a local Notice Board, hybrid context search, and an MCP server.
 
 ---
 
-## Quick Start
+## How it works
 
-### 1. Install
+ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a new chat, a different agent, or another machine can pick up exactly where the last one stopped.
+
+```mermaid
+flowchart LR
+  subgraph Setup["forgeflow init / forgeflow connect"]
+    A[Detect agents] --> B[Install 9 phase skills]
+    A --> C[Inject AGENTS.md managed block]
+    A --> D[Wire MCP + hooks per agent]
+    A --> E[Create .workflow/ state]
+  end
+
+  subgraph Session["Every agent session"]
+    F[Read AGENTS.md + .workflow/ACTIVE.md] --> G[Run phase skills]
+    G --> H[forgeflow track add / update]
+    G --> I[forgeflow search / MCP context_search]
+  end
+
+  E --> F
+  H --> J[(.workflow/tracker.jsonl)]
+  J --> K[ACTIVE.md ≤120 lines]
+  J --> L[board.html + live board]
+  D --> I
+```
+
+### The cross-session memory loop
+
+1. **Bootstrap**: every session's `AGENTS.md` tells the agent to read `AGENTS.md` + `.workflow/ACTIVE.md` first. `ACTIVE.md` is a bounded rolling window (≤120 lines) of active work, recently shipped items, and the next step — no matter how large the tracker grows.
+2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/document` → `/sync`; `/debug` for bugs).
+3. **Record**: state transitions are appended to `.workflow/tracker.jsonl` (`forgeflow track add` / `update`), with a per-feature spec scaffolded under `.workflow/plans/NNN-slug.md`.
+4. **Recall**: when an agent needs a past decision, it runs `forgeflow search "<query>"` or calls the `context_search` MCP tool instead of loading raw logs into context.
+5. **Share**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`.
+
+### What lands in your repo
+
+```text
+AGENTS.md                       # your context + managed ForgeFlow block (≤170-line budget)
+<agent configs>                 # opencode.json / .mcp.json / .cursor/mcp.json / ...
+.workflow/
+  config.json                   # project settings, depth, installed agents, indexer mode
+  ACTIVE.md                     # auto-generated rolling window (≤120 lines)
+  tracker.jsonl                 # append-only event log (scales to 10k+ items)
+  plans/NNN-slug.md             # per-feature specs
+  board.html                    # zero-build static Notice Board
+  board-data.js                 # generated board data (gitignored)
+  index.db                      # BLAKE3 incremental index (gitignored)
+```
+
+---
+
+## Quick start
+
+### Install the binary
+
 ```bash
-# Via curl (Linux / macOS)
+# Linux / macOS install script
 curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh
 
-# Or via npx (downloads the prebuilt native Rust binary)
-npx forgeflow init
+# Or via npx (downloads the prebuilt native binary)
+npx @gnti-x/forgeflow init
 
-# Or build from source with Cargo
+# Pin a version or install directory with the shell installer
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.1.0 sh
+
+# Or from source
 cargo install --path crates/cli
-# With in-process EmbeddingGemma 2 ONNX enabled:
+# With in-process EmbeddingGemma 2 ONNX embeddings:
 cargo install --path crates/cli --features onnx
 ```
 
-### 2. Initialize Any Project (Greenfield or Brownfield)
+### Initialize a project
+
 ```bash
-# Auto-detect installed agents, inject AGENTS.md, create .workflow/ + board.html
+# Auto-detect installed agents; installs skills, wires MCP, injects AGENTS.md, creates .workflow/
 forgeflow init
 
-# Install for ALL supported coding agents + enable text-only semantic indexer
+# Explicitly configure all supported agents and enable the text-only indexer
 forgeflow init --all-agents --depth beta --indexer text-only
 
-# Enable multimodal indexer (text + UI mockups/screenshots/diagrams)
+# Multimodal indexing (text + screenshots/mockups/diagrams; requires --features onnx at build time)
 forgeflow init --all-agents --indexer multimodal
+
+# Skip MCP wiring or board generation
+forgeflow init --no-mcp --no-board
 ```
 
-### 3. Daily Workflow
+`init` is idempotent and never touches user-authored content outside the `<!-- forgeflow:start --> ... <!-- forgeflow:end -->` block in `AGENTS.md` or existing keys in agent configs.
+
+---
+
+## Supported agents
+
+Detection looks for project markers (`.claude`, `.opencode`, `.cursor`, `.gemini`, `.codex`, `.agent`, `.windsurf`/`.devin`, `.clinerules`) and home-directory markers. Use `--agents <list>` or `--all-agents`, and `forgeflow connect` to (re)wire MCP at any time.
+
+| Agent | Skills directory | MCP config written by `init` / `connect` | Notes |
+| --- | --- | --- | --- |
+| **OpenCode** (first class) | `.opencode/skills/` | `opencode.json` (or `.opencode/opencode.json`) | Adds `mcp.servers.forgeflow` + `instructions: ["AGENTS.md", ".workflow/ACTIVE.md"]`; respects existing `$schema`, model, and servers |
+| **Claude Code** | `.claude/skills/` | `.mcp.json` | Also merges `SessionStart` (`forgeflow status --compact`) and `PostToolUse` re-index hooks into `.claude/settings.json` |
+| **Cursor** | `.cursor/skills/` | `.cursor/mcp.json` | Preserves other servers and settings |
+| **Codex** | `.agents/skills/` | `.codex/config.toml` | Appends a `[mcp_servers.forgeflow]` managed block; preserves existing TOML |
+| **Gemini CLI** | `.gemini/skills/` | `.gemini/settings.json` | Merges `mcpServers.forgeflow` |
+| **Antigravity** | `.agent/skills/` | `.agents/mcp_config.json` | Workspace-scoped MCP config |
+| **Windsurf / Devin Desktop** | `.windsurf/skills/` | `.devin/mcp_config.json` | Current Devin Desktop project config; global mode writes `~/.config/devin/mcp_config.json` |
+| **Cline** | `.clinerules/skills/` | — | Cline stores MCP servers in editor `globalStorage/cline_mcp_settings.json`; ForgeFlow prints the exact manual entry to add (`command: forgeflow`, `args: ["mcp"]`) |
+| **Universal / shared** | `.agents/skills/` | — | Shared skills folder read by multiple agents; no dedicated MCP config |
+
+Other behavior:
+- **Git post-commit hook**: installed at `.git/hooks/post-commit` (preserves existing hook content). Runs `forgeflow track sync --quiet` and `forgeflow index --quiet --changed-only`.
+- **Global mode**: `forgeflow init --global` / `forgeflow connect --global` writes user-level skill and supported MCP configs instead of project files. Claude Code's user-scope MCP is left to `claude mcp add --scope user forgeflow -- forgeflow mcp`; the CLI prints that command rather than editing `~/.claude.json`.
+- **Unparseable files are never clobbered**: JSON/JSONC files that fail to parse are skipped with a warning.
+
+---
+
+## Connect MCP to agents
+
+ForgeFlow speaks JSON-RPC 2.0 over stdio via `forgeflow mcp`. `init` wires it automatically for detected agents, and you (or your agent) can re-run it any time:
+
 ```bash
-forgeflow status                         # Compact health & AGENTS.md line budget
-forgeflow doctor                         # Verify 170-line budget & managed blocks
-forgeflow track add "Billing idempotency" --phase architect --agent opencode
-forgeflow track update F-001 --phase develop --status in_progress
-forgeflow track sync                     # Refresh capped ACTIVE.md + board-data.js
-forgeflow board --serve                  # Open live Notice Board at http://127.0.0.1:4321
-forgeflow index                          # Sub-second BLAKE3 incremental re-index
-forgeflow search "idempotency credits"   # Sub-second semantic + FTS5 recall
-forgeflow projects                       # List all tracked repos on this machine
+forgeflow connect                                     # wire every detected agent (project scope)
+forgeflow connect --agents opencode,cursor,codex      # wire specific agents
+forgeflow connect --all-agents                        # wire all supported agents
+forgeflow connect --global                            # user-level configs where supported
 ```
 
-### 4. Connect MCP Server to Any Coding Agent
-Point OpenCode, Claude Code, Antigravity, Cursor, or Codex to:
+Example OpenCode config after wiring:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["AGENTS.md", ".workflow/ACTIVE.md"],
+  "mcp": {
+    "servers": {
+      "forgeflow": {
+        "type": "local",
+        "command": ["forgeflow", "mcp"]
+      }
+    }
+  }
+}
+```
+
+Generic `mcpServers`-style clients (Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Gemini CLI `.gemini/settings.json`, Antigravity `.agents/mcp_config.json`) receive:
+
 ```json
 {
   "mcpServers": {
@@ -69,15 +160,159 @@ Point OpenCode, Claude Code, Antigravity, Cursor, or Codex to:
   }
 }
 ```
-Exposed MCP tools: `context_search`, `context_reindex`, `tracker_query`, `tracker_log`, and `project_status`.
 
-### 5. Optional Multi-Project Desktop Dashboard (`anomalyco/rune`)
+Codex receives:
+
+```toml
+[mcp_servers.forgeflow]
+command = "forgeflow"
+args = ["mcp"]
+```
+
+### Exposed MCP tools
+
+| Tool | What it does |
+| --- | --- |
+| `context_search` | Semantic + lexical search across indexed project context; returns file path, heading, snippet, score |
+| `context_reindex` | Incremental BLAKE3 re-index; only changed/new files are re-embedded |
+| `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
+| `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
+| `project_status` | Compact project health: depth, active/shipped counts, line budgets |
+
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`.
+
+---
+
+## Daily workflow
+
 ```bash
-cd desktop
-cargo run
+forgeflow status                          # health + AGENTS.md / ACTIVE.md budgets
+forgeflow doctor                          # verify managed block, budgets, MCP wiring
+forgeflow track add "Billing idempotency" --phase architect --agent opencode
+forgeflow track update F-001 --phase develop --status in_progress --notes "API done"
+forgeflow track list --phase develop
+forgeflow track sync                      # regenerate ACTIVE.md + board-data.js + registry
+forgeflow board --serve                    # live Notice Board at http://127.0.0.1:4321
+forgeflow index                           # BLAKE3 incremental re-index
+forgeflow search "idempotency credits"    # hybrid semantic + FTS5 recall
+forgeflow upgrade                         # refresh skills, hooks, MCP configs, AGENTS.md, board
+forgeflow projects                        # all tracked projects on this machine
+```
+
+### Phase skills
+
+Installed as `SKILL.md` workflows into each agent's skills directory:
+
+| Skill | Purpose |
+| --- | --- |
+| `/scope` | Turn a request into a scoped spec and plan |
+| `/audit` | Inspect a codebase and seed/refresh the lean `AGENTS.md` (≤170 lines) |
+| `/architect` | Design the change, invariants, and file plan before code |
+| `/develop` | Implement the approved plan and log progress in the tracker |
+| `/check` | Review/verify against the plan and acceptance criteria |
+| `/test` | Run/add targeted tests and verify behavior |
+| `/document` | Update docs, plans, and context truths |
+| `/sync` | Reconcile `AGENTS.md`, `ACTIVE.md`, specs, and incrementally re-index |
+| `/debug` | Systematic bug investigation and fix loop |
+
+---
+
+## Context indexer (optional ONNX embeddings, zero Ollama)
+
+- **Default build**: deterministic feature-hash embeddings paired with SQLite FTS5 BM25 for instant offline hybrid search — no model download, no daemon.
+- **`--features onnx` build**: in-process EmbeddingGemma 2 ONNX runtime via `ort` + `tokenizers` + `hf-hub` (model downloaded and cached on first use; no Ollama/Python). `text-only` uses the 270M q4 model (~175 MB); `multimodal` uses the 440M text+image model.
+- **Indexer modes**: `--indexer disabled|text-only|multimodal`.
+- **Incremental only**: files are hashed with BLAKE3; modified/new files are re-embedded, deleted paths pruned, unchanged files skipped.
+- **What gets indexed**: `.workflow/`, `AGENTS.md`, `docs/`, `design.md` — small, high-signal project context, not source code.
+
+> Note: the prebuilt release binary is built without `--features onnx` (hash + FTS5 fallback). Build from source with `--features onnx` for EmbeddingGemma 2 inference.
+
+---
+
+## Notice Board and desktop dashboard
+
+- **Static board**: `.workflow/board.html` is generated on `init`, `track`, `sync`, and `upgrade` — zero build step, no dependencies.
+- **Live server**: `forgeflow board --serve --port 4321` serves the board plus `/api/state` and `/board-data.js`.
+- **Optional desktop app** (`desktop/`, built on [`anomalyco/rune`](https://github.com/anomalyco/rune)): reads `~/.config/forgeflow/projects.json` to monitor all registered projects, Kanban phases, and line budgets in one native dashboard. Kept separate so the CLI stays tiny and SSH-friendly.
+
+```bash
+cd desktop && cargo run
 ```
 
 ---
+
+## CLI reference
+
+| Command | Description |
+| --- | --- |
+| `forgeflow init` | Initialize skills, `AGENTS.md` block, MCP configs, hooks, tracker, board, optional indexer |
+| `forgeflow connect` | Wire/re-wire MCP config into detected or chosen agents (`--agents`, `--all-agents`, `--global`) |
+| `forgeflow mcp` | Run the MCP stdio server |
+| `forgeflow status [--compact]` | Show project health; `--compact` is used by session-start hooks |
+| `forgeflow doctor` | Check managed block, line budgets, and MCP config wiring |
+| `forgeflow upgrade` | Idempotently refresh skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, board |
+| `forgeflow track add <title>` | Create item + spec plan (`--phase`, `--agent`, `--notes`, `--with-plan`) |
+| `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
+| `forgeflow track list` | List projected items, optionally `--phase` |
+| `forgeflow track sync` | Regenerate `ACTIVE.md`, `board-data.js`, project registry |
+| `forgeflow board [--serve] [--port N]` | Write static board or serve live HTTP board |
+| `forgeflow index [--quiet]` | BLAKE3 incremental re-index |
+| `forgeflow search <query> [--limit N] [--code]` | Hybrid search across indexed context |
+| `forgeflow projects` | List all ForgeFlow projects registered on this machine |
+
+Global flag: `forgeflow --dir <path> <command>` targets a project directory from anywhere.
+
+---
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation |
+| `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
+| `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
+| `assets/` | Canonical `SKILL.md` workflows, `AGENTS.md` templates, hooks, `board.html` |
+| `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard (excluded from default workspace build) |
+| `npm/` | Thin `npx` launcher for the prebuilt binary |
+| `scripts/` | `install.sh` and `install.ps1` release downloaders |
+| `.github/workflows/` | CI (fmt, clippy, tests on Linux/macOS/Windows) and tag-triggered release builds |
+
+## Releases, packages & verification
+
+- **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): Linux x86_64/ARM64, macOS ARM64/x86_64, Windows x86_64, plus `SHA256SUMS` and auto-generated release notes.
+- **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.0` or `v0.1.0`) and verify the `SHA256SUMS` entry when present.
+- **npm launcher**: [`@gnti-x/forgeflow`](https://www.npmjs.com/package/@gnti-x/forgeflow) downloads the matching release binary and caches it under `~/.cache/forgeflow/v<version>/`.
+- **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump both and refresh `Cargo.lock`.
+- **Release process**: see [docs/RELEASING.md](docs/RELEASING.md). npm publishing runs automatically when the `NPM_TOKEN` repository secret is configured, and skips safely otherwise.
+
+Verify a download manually:
+
+```bash
+curl -fsSL https://github.com/GNTI-X/forgeflow/releases/latest/download/SHA256SUMS
+```
+
+## Development
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo build --release --package forgeflow
+cargo build --release --package forgeflow --features onnx
+sh scripts/check-versions.sh
+```
+
+Requires Rust 1.88+ (stable; `rust-toolchain.toml` pins channel and components). `ort`/`ort-sys` are pinned to `=2.0.0-rc.9` in `Cargo.lock` / `crates/indexer/Cargo.toml` so the `onnx` feature compiles reliably.
+
+## Contributing & community
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, quality gates, agent integration guide, versioning & release flow
+- [SECURITY.md](SECURITY.md) — private vulnerability reporting and security model
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Contributor Covenant 2.1
+- [SUPPORT.md](SUPPORT.md) — where to get help
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [docs/RELEASING.md](docs/RELEASING.md) — maintainer release checklist
+- [Issues](https://github.com/GNTI-X/forgeflow/issues/new/choose) · [Security advisories](https://github.com/GNTI-X/forgeflow/security/advisories/new)
 
 ## License
 

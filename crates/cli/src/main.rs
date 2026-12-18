@@ -8,6 +8,7 @@ use forgeflow_core::agents_md::{
 };
 use forgeflow_core::board::{build_board_state, write_static_board};
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
+use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
 use forgeflow_core::registry::ProjectRegistry;
 use forgeflow_core::tracker::{
     active_md_path, append_event, create_plan_file, init_workflow_dirs, load_projected_items,
@@ -60,9 +61,24 @@ enum Commands {
         /// Install agent lifecycle hooks (Claude Code, OpenCode, git post-commit)
         #[arg(long, default_value_t = true)]
         hooks: bool,
+        /// Skip wiring ForgeFlow's local MCP server into agent configs
+        #[arg(long)]
+        no_mcp: bool,
         /// Skip generating .workflow/board.html notice board
         #[arg(long)]
         no_board: bool,
+    },
+    /// Wire ForgeFlow's local MCP server into detected (or chosen) coding agents
+    Connect {
+        /// Comma-separated agents to configure (defaults to auto-detected)
+        #[arg(long, value_delimiter = ',')]
+        agents: Vec<String>,
+        /// Configure ALL supported coding agents
+        #[arg(long)]
+        all_agents: bool,
+        /// Write user-level configs in home directories instead of project configs
+        #[arg(long)]
+        global: bool,
     },
     /// Show current project workflow status
     Status {
@@ -176,10 +192,16 @@ fn main() -> Result<()> {
             depth,
             indexer,
             hooks,
+            no_mcp,
             no_board,
         } => cmd_init(
-            &root, name, agents, all_agents, global, depth, indexer, hooks, no_board,
+            &root, name, agents, all_agents, global, depth, indexer, hooks, no_mcp, no_board,
         ),
+        Commands::Connect {
+            agents,
+            all_agents,
+            global,
+        } => cmd_connect(&root, agents, all_agents, global),
         Commands::Status { compact } => cmd_status(&root, compact),
         Commands::Doctor => cmd_doctor(&root),
         Commands::Upgrade => cmd_upgrade(&root),
@@ -205,6 +227,7 @@ fn cmd_init(
     depth_str: String,
     indexer_str: String,
     hooks: bool,
+    no_mcp: bool,
     no_board: bool,
 ) -> Result<()> {
     let project_name = name.unwrap_or_else(|| {
@@ -230,6 +253,11 @@ fn cmd_init(
 
     init_workflow_dirs(root)?;
     let install_report = install_skills(root, &target_agents, global, hooks)?;
+    let mcp_report = if no_mcp {
+        McpReport::default()
+    } else {
+        install_mcp_configs(root, &target_agents, global)?
+    };
     let agents_md = inject_agents_md(root, 170, true)?;
 
     let mut cfg = ProjectConfig::new(project_name, brownfield);
@@ -273,6 +301,14 @@ fn cmd_init(
         agents_md.line_count,
         cfg.agents_md_budget
     );
+    if !no_mcp {
+        println!(
+            "  MCP: {}/{} configs written (server: `forgeflow mcp`)",
+            mcp_report.written(),
+            mcp_report.configured()
+        );
+        print_mcp_report(root, &mcp_report);
+    }
     if !no_board {
         println!(
             "  Notice Board: .workflow/board.html (run `forgeflow board --serve` for live mode)"
@@ -350,6 +386,36 @@ fn cmd_doctor(root: &Path) -> Result<()> {
         issues += 1;
     }
 
+    let installed: Vec<CodingAgent> = cfg
+        .installed_agents
+        .iter()
+        .filter_map(|s| s.parse::<CodingAgent>().ok())
+        .collect();
+    let agents = if installed.is_empty() {
+        detect_agents(root)
+    } else {
+        installed
+    };
+    for agent in agents {
+        if let Some((path, configured)) = mcp_config_status(root, agent) {
+            if configured {
+                println!(
+                    "{} MCP {} wired ({})",
+                    "✓".green(),
+                    agent.slug(),
+                    rel_display(root, &path)
+                );
+            } else {
+                println!(
+                    "{} MCP {} not wired ({}) — run `forgeflow connect`",
+                    "!".yellow().bold(),
+                    agent.slug(),
+                    rel_display(root, &path)
+                );
+            }
+        }
+    }
+
     if lines <= cfg.agents_md_budget {
         println!(
             "{} AGENTS.md line budget OK ({lines} / {})",
@@ -399,15 +465,76 @@ fn cmd_upgrade(root: &Path) -> Result<()> {
     };
 
     install_skills(root, &agents, false, true)?;
+    let mcp_report = install_mcp_configs(root, &agents, false)?;
     inject_agents_md(root, cfg.agents_md_budget, true)?;
     sync_active_md(root, &cfg)?;
     write_static_board(root, &cfg)?;
     let _ = ProjectRegistry::register_project(root, &cfg);
     println!(
-        "{} Upgraded ForgeFlow skills, AGENTS.md block, ACTIVE.md, and board.html.",
-        "✓".green()
+        "{} Upgraded ForgeFlow skills, hooks, MCP configs ({} written), AGENTS.md block, ACTIVE.md, and board.html.",
+        "✓".green(),
+        mcp_report.written()
     );
     Ok(())
+}
+
+fn cmd_connect(root: &Path, agent_args: Vec<String>, all_agents: bool, global: bool) -> Result<()> {
+    let target_agents: Vec<CodingAgent> = if all_agents {
+        CodingAgent::all().to_vec()
+    } else if !agent_args.is_empty() {
+        agent_args
+            .iter()
+            .map(|s| s.parse::<CodingAgent>())
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        detect_agents(root)
+    };
+
+    let report = install_mcp_configs(root, &target_agents, global)?;
+    println!(
+        "{} ForgeFlow MCP wiring complete ({} scope, server: `forgeflow mcp`)",
+        "✓".green().bold(),
+        if global { "global" } else { "project" }
+    );
+    print_mcp_report(root, &report);
+    if report.configured() == 0 {
+        println!(
+            "  No agent config targets found. Pass `--agents opencode,claude-code,cursor,gemini-cli,codex,antigravity,windsurf`."
+        );
+    }
+    Ok(())
+}
+
+fn rel_display(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn print_mcp_report(root: &Path, report: &McpReport) {
+    for entry in &report.entries {
+        match (&entry.path, &entry.note) {
+            (Some(path), Some(note)) => println!(
+                "    ! {} → {} — {}",
+                entry.agent.slug(),
+                rel_display(root, path),
+                note
+            ),
+            (Some(path), None) => println!(
+                "    ✓ {} → {} ({})",
+                entry.agent.slug(),
+                rel_display(root, path),
+                if entry.changed {
+                    "written"
+                } else {
+                    "already configured"
+                }
+            ),
+            (None, Some(note)) => println!("    ! {} — {}", entry.agent.slug(), note),
+            (None, None) => println!("    ! {} — skipped", entry.agent.slug()),
+        }
+    }
 }
 
 fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
