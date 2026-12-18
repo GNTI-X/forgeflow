@@ -40,6 +40,7 @@ pub const WORKFLOW_IGNORE_ENTRIES: &[&str] = &[
     "index.db",
     "index.db-*",
     "board-data.js",
+    "comments.json",
     "security/",
     "reviews/",
     "HANDOFF.md",

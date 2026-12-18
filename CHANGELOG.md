@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill as `/security-audit`, installed recursively with all companion references and Node.js helper scripts.
 - Security gate in the phase workflow: diff review after `/test` and `/check review`, before `/document`/merge; full audit before GA/releases or on explicit request.
 - `forgeflow init` / `upgrade` now create `.workflow/security/` and `.workflow/.gitignore`, keeping security reports, baselines, review findings, index state, and board data out of git; `forgeflow doctor` verifies the private-findings ignore rules.
+- **Shared context browser**: the Notice Board, desktop Mission Control, CLI, and MCP read the same bounded discovery set (`ACTIVE.md`, `AGENTS.md`, design/README/HANDOFF docs, plans, tracker specs, and `docs/` markdown). Limits: 48 files, 64 KiB per file with truncation flag, normalized relative paths, skipped build directories, symlink refusal, and traversal rejection.
+- **Highlight-to-agent comment inbox** stored locally in gitignored `.workflow/comments.json` (`c-001`, replies `c-001-r-001`): select text in the Notice Board or desktop Context tab to comment, reply, mark resolved/reopened, filter by All/Open/Resolved, and copy a ready-to-paste agent prompt with the MCP reply hint.
+- **CLI context & comments commands**: `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve` (all with JSON output where useful).
+- **New MCP tools**: `context_files` (metadata, or `include_content: true` for every file), `context_read`, `comments_list`, `comments_add`, `comments_reply`, and `comments_resolve`; `board_open` now accepts validated `tab`, `file`, and `item` deep-link arguments.
+- **Deep links everywhere**: `?tab=&file=&item=` (and identical hash parameters) open the Context tab file, tracker item drawer, or History view in the live Notice Board, mirror into the URL as you browse, and map to `forgeflow board --tab/--file/--item` and desktop `--tab/--file/--item` launch flags. Unknown values show an error toast/notice.
+- **Live HTTP API for context and comments**: `GET /api/context?path=`, `GET /api/comments?status=&file=&limit=`, and `POST /api/comments` (`action: add|reply|resolve`, JSON-only, loopback-origin-checked, 160 KiB body cap, `Cache-Control: no-store`, rewrites static board state).
+- **Desktop Context tab & inbox**: three-column file rail / rendered paper / side column with Agent inbox, searchable file filter, project/task count for the selected file, sticky bottom highlight-to-comment composer, inline reply/resolve/reopen, copy-for-agent, and live polling of `comments.json` and the selected context file. `Esc` unwinds the topmost surface (drawer → reply editor → quote → notice) even from inputs; new `inbox` headless scene.
 
 ### Changed
 
@@ -25,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The desktop app reads the same `.workflow/` state as the CLI, polls `tracker.jsonl` for live updates, supports `XDG_CONFIG_HOME` isolation, and provides keyboard shortcuts (`/` search, `1/2/3` tabs, `R` refresh, `n` clear filters, `Esc` close detail).
 - Raised text contrast across the Notice Board and desktop app to WCAG AA (muted/faint labels, pastel card notes and spec pills, filter counts, orange focal stat card, disabled search hint), while keeping the dark Mission Control palette.
 - `AGENTS.md` managed block now lists `handoff_brief` and tells agents to check `.workflow/HANDOFF.md` / `forgeflow handoff` when switching harnesses; `.workflow/.gitignore` protects `HANDOFF.md`; ForgeFlow installs 11 skills (10 phase skills + `/handoff`).
+- **Notice Board Context tab** is now a three-column context browser (file rail, rendered paper, details + Agent inbox) with highlight-to-comment composer, inbox filters, inline replies, resolve/reopen, copy-for-agent, static-board live prompt, and URL-synced deep links. On narrow screens the file rail becomes a horizontal scroller and the columns stack.
+- **Desktop Context tab** is now the same three-column browser with the full inbox workflow, sticky composer, deep-link launch args, and open-comment badge; polling watches tracker, comments, and selected context file. Headless scenes now include `context` and `inbox`.
+- `.workflow/.gitignore` (maintained by `init`/`upgrade`) now also ignores `comments.json`; `.workflow/board-data.js` reflects context files, comments, and `open_comments` for static boards.
 
 ## [0.1.0] - 2026-12-18
 

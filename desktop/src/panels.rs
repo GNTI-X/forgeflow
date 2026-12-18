@@ -1,11 +1,15 @@
 //! Mission Control panels: hero, stat cards, context paper viewer, history and task drawer.
 
-use crate::state::{format_minute, format_stamp, AppState};
+use crate::state::{
+    comment_prompt, format_minute, format_short, format_stamp, AppState, CommentFilter,
+};
 use crate::theme::{self, Palette};
 use crate::ui::{self, fs};
 use crate::view;
+use forgeflow_core::comments::AgentComment;
+use forgeflow_core::context::ContextFileInfo;
 use forgeflow_core::tracker::TrackerEvent;
-use rune::{col, el, row, text, Align, Color, El, ScrollSpec, TextStyle};
+use rune::{col, el, row, text, text_input, Align, Color, El, ScrollSpec, TextStyle};
 
 fn c(hex: u32) -> Color {
     Color::srgb(hex)
@@ -260,11 +264,7 @@ pub fn stats(s: &AppState, p: &Palette) -> El {
     let total = s.total();
     let shipped = s.shipped_count();
     let active = s.active_count();
-    let shipped_pct = if total > 0 {
-        (shipped * 100) / total
-    } else {
-        0
-    };
+    let shipped_pct = (shipped * 100).checked_div(total).unwrap_or(0);
     let phase_total = theme::PHASE_KEYS
         .iter()
         .filter(|key| s.phase_count(key) > 0)
@@ -473,77 +473,655 @@ pub fn context(s: &AppState, p: &Palette) -> El {
         .w_full()
         .gap(14.0)
         .items_start()
+        .child(file_rail(s, p))
         .child(paper(s, p))
         .child(context_side(s, p))
 }
 
-fn paper(s: &AppState, p: &Palette) -> El {
-    let header = row()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .pb(10.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.cream_line)
-        .border_layout()
+fn kind_meta(kind: &str) -> (&'static str, Color) {
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "active" => ("Active", c(0xff9a3d)),
+        "agents" => ("Agents", c(0x8fe3d1)),
+        "design" => ("Design", c(0xb9a8ff)),
+        "readme" => ("Readme", c(0x8bc4ff)),
+        "handoff" => ("Handoff", c(0xffd27a)),
+        "plan" => ("Plan", c(0xffb2d2)),
+        "spec" => ("Spec", c(0xffb2d2)),
+        "doc" => ("Doc", c(0xb9a8ff)),
+        _ => ("Context", c(0xcfc8bc)),
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        let kb = bytes as f64 / 1024.0;
+        if kb < 10.0 {
+            format!("{kb:.1} KB")
+        } else {
+            format!("{kb:.0} KB")
+        }
+    } else {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
+}
+
+fn mini_button(
+    p: &Palette,
+    key: String,
+    label: &str,
+    on_press: impl Fn(&mut AppState) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .h(23.0)
+        .px(7.0)
+        .center()
+        .radius(7.0)
+        .fill(p.surface2)
+        .border(1.0, p.line)
+        .hover(p.surface3)
+        .press_scale(0.97)
+        .on_press(on_press)
         .child(
-            row()
-                .gap(7.0)
-                .items_center()
-                .child(el().size(7.0, 7.0).radius(2.0).fill(p.orange_deep))
+            text(label.to_string())
+                .font(fs(9.2, 700.0))
+                .color(p.ink_soft),
+        )
+}
+
+fn mini_button_tx(
+    p: &Palette,
+    key: String,
+    label: &str,
+    on_press: impl Fn(&mut AppState, &mut rune::Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .h(23.0)
+        .px(7.0)
+        .center()
+        .radius(7.0)
+        .fill(p.surface2)
+        .border(1.0, p.line)
+        .hover(p.surface3)
+        .press_scale(0.97)
+        .on_press(on_press)
+        .child(
+            text(label.to_string())
+                .font(fs(9.2, 700.0))
+                .color(p.ink_soft),
+        )
+}
+
+fn primary_button(
+    p: &Palette,
+    key: String,
+    label: &str,
+    on_press: impl Fn(&mut AppState) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .h(26.0)
+        .px(9.0)
+        .center()
+        .radius(8.0)
+        .fill(p.orange_deep)
+        .hover(p.orange)
+        .press_scale(0.97)
+        .on_press(on_press)
+        .child(
+            text(label.to_string())
+                .font(fs(9.4, 800.0))
+                .color(p.dark_ink),
+        )
+}
+
+fn paper_chip_button(
+    p: &Palette,
+    key: String,
+    label: &str,
+    on_press: impl Fn(&mut AppState, &mut rune::Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .h(23.0)
+        .px(7.0)
+        .center()
+        .radius(7.0)
+        .fill(p.cream2)
+        .border(1.0, p.cream_line)
+        .hover(c(0xe6dac4))
+        .press_scale(0.97)
+        .on_press(on_press)
+        .child(
+            text(label.to_string())
+                .font(fs(9.0, 700.0))
+                .color(p.ink_on_cream),
+        )
+}
+
+/* ------------------------------------------------------------ File rail */
+
+fn file_rail(s: &AppState, p: &Palette) -> El {
+    let files = s.filtered_context_files();
+    let count_label = if s.has_file_filter() {
+        format!("{} / {}", files.len(), s.context_files.len())
+    } else {
+        format!("{:02}", s.context_files.len())
+    };
+    let mut list = col().key("context-files").w_full().gap(2.0);
+    if s.context_files.is_empty() {
+        list = list.child(
+            col()
+                .w_full()
+                .py(18.0)
+                .px(8.0)
+                .gap(5.0)
+                .center()
                 .child(
-                    text("ACTIVE.md")
-                        .font(fs(10.5, 700.0).mono())
-                        .color(p.ink_on_cream),
+                    text("No context files yet")
+                        .font(fs(10.5, 700.0))
+                        .color(p.ink_soft),
                 )
                 .child(
-                    text("auto-generated rolling window")
-                        .font(fs(9.5, 500.0))
-                        .color(p.cream_muted),
+                    text("Run forgeflow track sync or add AGENTS.md")
+                        .font(fs(9.0, 500.0))
+                        .color(p.faint)
+                        .wrap()
+                        .max_w(150.0)
+                        .align(Align::Center),
+                ),
+        );
+    } else if files.is_empty() {
+        let query: String = s.file_search.text.trim().chars().take(28).collect();
+        list = list.child(
+            col().w_full().py(18.0).px(8.0).center().child(
+                text(format!("No files match “{query}”"))
+                    .font(fs(9.8, 600.0))
+                    .color(p.faint)
+                    .wrap()
+                    .max_w(150.0)
+                    .align(Align::Center),
+            ),
+        );
+    } else {
+        for file in files {
+            list = list.child(file_item(s, p, file));
+        }
+    }
+
+    col()
+        .key("context-rail")
+        .w(188.0)
+        .gap(9.0)
+        .padding(10.0)
+        .radius(16.0)
+        .fill(p.surface)
+        .border(1.0, p.line)
+        .child(ui::section_label(p, "CONTEXT FILES", Some(count_label)))
+        .child(
+            row()
+                .w_full()
+                .h(30.0)
+                .px(8.0)
+                .center_y()
+                .radius(8.0)
+                .fill(p.surface2)
+                .border(1.0, p.line)
+                .child(
+                    text_input(&s.file_search, fs(10.5, 500.0))
+                        .key("file-search-input")
+                        .single_line()
+                        .label("Filter context files")
+                        .placeholder("Filter files…", p.faint)
+                        .color(p.ink)
+                        .fill(Color::TRANSPARENT)
+                        .h(26.0)
+                        .padding(0.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .max_len(80)
+                        .on_edit(|s: &mut AppState| &mut s.file_search),
                 ),
         )
-        .child(
-            text("forgeflow track sync")
-                .font(fs(9.5, 600.0).mono())
-                .color(p.cream_muted),
-        );
+        .child(list.max_h(610.0).scroll(ScrollSpec::default()))
+}
 
+fn file_item(s: &AppState, p: &Palette, file: &ContextFileInfo) -> El {
+    let active = s.context_file.as_deref() == Some(file.path.as_str());
+    let (_, kind_color) = kind_meta(&file.kind);
+    let (open_notes, _) = s.comment_counts_for_file(&file.path);
+    let parts: Vec<&str> = file.path.split('/').collect();
+    let name = parts.last().copied().unwrap_or(file.path.as_str());
+    let dir = if parts.len() > 1 {
+        format!("{}/", parts[..parts.len() - 1].join("/"))
+    } else {
+        "./".to_string()
+    };
+    let path_click = file.path.clone();
+    let mut item = row()
+        .key(format!("file-{}", file.path))
+        .w_full()
+        .min_h(38.0)
+        .px(6.0)
+        .py(4.0)
+        .gap(7.0)
+        .items_center()
+        .radius(10.0)
+        .fill(if active {
+            p.surface2
+        } else {
+            Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if active {
+                p.orange.alpha(0.40)
+            } else {
+                Color::TRANSPARENT
+            },
+        )
+        .hover(if active {
+            p.surface2
+        } else {
+            p.surface2.alpha(0.55)
+        })
+        .press_scale(0.985)
+        .focusable(true)
+        .role("button")
+        .label(format!("Open context file {}", file.path))
+        .on_press(move |s: &mut AppState| {
+            s.open_context_file(&path_click, true);
+        })
+        .child(col().pt(4.0).child(ui::dot(kind_color, 7.0)))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .child(
+                    text(name.to_string())
+                        .font(fs(10.2, 700.0))
+                        .color(if active { p.ink } else { p.ink_soft })
+                        .truncate(),
+                )
+                .child(
+                    text(format!("{} · {} L", dir, file.lines))
+                        .font(fs(8.2, 500.0).mono())
+                        .color(p.faint)
+                        .truncate(),
+                ),
+        );
+    if open_notes > 0 {
+        item = item.child(
+            row()
+                .h(17.0)
+                .px(5.0)
+                .center()
+                .radius(999.0)
+                .fill(p.orange.alpha(0.20))
+                .child(
+                    text(open_notes.to_string())
+                        .font(fs(8.5, 800.0))
+                        .color(p.orange_light),
+                ),
+        );
+    }
+    item
+}
+
+/* ------------------------------------------------------------------ Paper */
+
+fn paper(s: &AppState, p: &Palette) -> El {
+    let strong = p.ink_on_cream;
     let mut sheet = col()
         .key("context-paper")
         .grow(1.0)
         .min_w(0.0)
         .radius(20.0)
-        .padding(24.0)
+        .padding(20.0)
         .fill(p.cream)
         .border(1.0, p.cream_line)
-        .box_shadow(theme::shadow(p, 16.0, 40.0, 0.45))
-        .child(header);
+        .box_shadow(theme::shadow(p, 16.0, 40.0, 0.45));
 
-    if s.active_md.trim().is_empty() {
-        sheet = sheet.child(
-            col()
-                .w_full()
-                .py(70.0)
-                .center()
-                .gap(8.0)
+    let selected = s
+        .context_file
+        .as_deref()
+        .and_then(|path| s.context_files.iter().find(|f| f.path == path));
+    let Some(info) = selected else {
+        sheet = sheet.child(empty_paper(p));
+        return sheet;
+    };
+
+    let (kind_label, kind_color) = kind_meta(&info.kind);
+    let meta = format!(
+        "{} lines · {}{}",
+        info.lines,
+        format_bytes(info.bytes),
+        if info.truncated {
+            " · truncated for display"
+        } else {
+            ""
+        }
+    );
+    let copy_path = info.path.clone();
+    let copy_file = s
+        .context_content
+        .as_ref()
+        .map(|file| file.content.clone())
+        .unwrap_or_default();
+    let (open_notes, total_notes) = s.comment_counts_for_file(&info.path);
+
+    let mut top = row()
+        .w_full()
+        .gap(7.0)
+        .items_center()
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(7.0)
+                .items_center()
                 .child(
-                    text("ACTIVE.md not found")
-                        .font(fs(18.0, 800.0))
-                        .color(p.ink_on_cream),
+                    row()
+                        .h(20.0)
+                        .px(7.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(kind_color.alpha(0.24))
+                        .child(
+                            text(kind_label)
+                                .font(ui::label_style(8.2, 800.0))
+                                .color(c(0x5b3b18)),
+                        ),
                 )
                 .child(
-                    text("Run forgeflow track sync in this repo to generate the rolling context window.")
-                        .font(fs(11.5, 500.0))
-                        .color(p.cream_muted)
-                        .wrap()
-                        .max_w(380.0)
-                        .align(Align::Center),
-                )
-                .child(ui::command_pill(p, "forgeflow track sync", p.orange_light)),
-        );
+                    text(info.path.clone())
+                        .font(fs(10.2, 700.0).mono())
+                        .color(strong)
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        )
+        .child(paper_chip_button(
+            p,
+            "ctx-copy-path".to_string(),
+            "Copy path",
+            move |_, tx| tx.copy(copy_path.clone()),
+        ));
+    if !copy_file.trim().is_empty() {
+        top = top.child(paper_chip_button(
+            p,
+            "ctx-copy-file".to_string(),
+            "Copy file",
+            move |_, tx| tx.copy(copy_file.clone()),
+        ));
+    }
+
+    let inbox_note = if total_notes == 0 {
+        "No inbox notes on this file yet".to_string()
     } else {
-        sheet = sheet.child(markdown_lines(p, &s.active_md));
+        format!(
+            "{open_notes} open · {total_notes} inbox note{}",
+            if total_notes == 1 { "" } else { "s" }
+        )
+    };
+    let header = col()
+        .w_full()
+        .gap(7.0)
+        .pb(10.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.cream_line)
+        .border_layout()
+        .child(top)
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .items_center()
+                .gap(8.0)
+                .child(text(meta).font(fs(9.2, 500.0)).color(p.cream_muted))
+                .child(text(inbox_note).font(fs(9.2, 600.0)).color(p.cream_muted)),
+        );
+    sheet = sheet.child(header);
+
+    // Always reserve this hint row so highlighting text never reflows the paper under the
+    // pointer. The composer floats in at the bottom of the viewport (sticky) only while a quote
+    // is held, so the document underneath stays still during a drag-selection.
+    sheet = sheet.child(
+        row()
+            .w_full()
+            .h(26.0)
+            .gap(6.0)
+            .items_center()
+            .pt(8.0)
+            .child(ui::dot(p.orange_deep.alpha(0.85), 5.0))
+            .child(
+                text(if s.quote.is_empty() {
+                    "Highlight any passage below to comment on it for the agent inbox."
+                } else {
+                    "Highlight another passage to replace the quote below."
+                })
+                .font(fs(9.6, 500.0))
+                .color(p.cream_muted),
+            ),
+    );
+
+    let body = s
+        .context_content
+        .as_ref()
+        .map(|file| file.markdown().to_string());
+    match body {
+        Some(content) if !content.trim().is_empty() => {
+            let doc = col()
+                .key("context-doc")
+                .w_full()
+                .selection_group(true)
+                .on_selection_change(
+                    |s: &mut AppState, change: &rune::SelectionChange, _tx: &mut rune::Tx| {
+                        if let Some(selection) = change.selection() {
+                            let text = selection.text().trim();
+                            if !text.is_empty() {
+                                s.set_quote(text);
+                            }
+                        }
+                    },
+                )
+                .child(markdown_lines(p, &content));
+            sheet = sheet.child(doc);
+        }
+        Some(_) => {
+            sheet = sheet.child(
+                col().w_full().py(42.0).center().child(
+                    text("This context file is currently empty.")
+                        .font(fs(12.0, 600.0))
+                        .color(p.cream_muted),
+                ),
+            );
+        }
+        None => {
+            sheet = sheet.child(
+                col()
+                    .w_full()
+                    .py(40.0)
+                    .gap(6.0)
+                    .center()
+                    .child(
+                        text("Could not read this context file")
+                            .font(fs(14.0, 800.0))
+                            .color(strong),
+                    )
+                    .child(
+                        text("It may have been moved or removed. Refresh the workspace or pick another file.")
+                            .font(fs(11.0, 500.0))
+                            .color(p.cream_muted)
+                            .wrap()
+                            .max_w(360.0)
+                            .align(Align::Center),
+                    ),
+            );
+        }
+    }
+    if !s.quote.is_empty() {
+        sheet = sheet.child(composer(s, p));
     }
     sheet
+}
+
+fn empty_paper(p: &Palette) -> El {
+    col()
+        .w_full()
+        .py(70.0)
+        .gap(8.0)
+        .center()
+        .child(
+            text("No context files found yet")
+                .font(fs(18.0, 800.0))
+                .color(p.ink_on_cream),
+        )
+        .child(
+            text("Run forgeflow track sync in this repo to generate ACTIVE.md and the rolling context window, or add AGENTS.md.")
+                .font(fs(11.5, 500.0))
+                .color(p.cream_muted)
+                .wrap()
+                .max_w(380.0)
+                .align(Align::Center),
+        )
+        .child(ui::command_pill(p, "forgeflow track sync", p.orange_light))
+}
+
+fn composer(s: &AppState, p: &Palette) -> El {
+    let strong = p.ink_on_cream;
+    let quote_chars = s.quote.chars().count();
+    let preview: String = s.quote.chars().take(420).collect();
+    let preview = if quote_chars > 420 {
+        format!("“{preview}…”")
+    } else {
+        format!("“{preview}”")
+    };
+    let mut box_el = col()
+        .key("comment-composer")
+        .w_full()
+        .mt(14.0)
+        .gap(8.0)
+        .padding(12.0)
+        .radius(14.0)
+        .fill(c(0xfbf7ef))
+        .border(1.0, p.orange.alpha(0.65))
+        .box_shadow(theme::shadow(p, 10.0, 26.0, 0.55))
+        .sticky_bottom(14.0)
+        .on_escape(|s: &mut AppState, _| s.clear_quote())
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .items_center()
+                .child(ui::eyebrow(p, "COMMENT ON SELECTION", p.orange_deep))
+                .child(
+                    row()
+                        .key("quote-clear")
+                        .role("button")
+                        .label("Clear highlighted passage")
+                        .focusable(true)
+                        .h(22.0)
+                        .px(7.0)
+                        .center()
+                        .radius(6.0)
+                        .fill(Color::TRANSPARENT)
+                        .hover(p.cream2)
+                        .press_scale(0.97)
+                        .on_press(|s: &mut AppState| s.clear_quote())
+                        .child(text("Clear").font(fs(9.0, 700.0)).color(p.cream_muted)),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .padding(8.0)
+                .radius(9.0)
+                .fill(p.cream2)
+                .child(
+                    text(preview)
+                        .font(fs(10.0, 500.0))
+                        .color(p.cream_muted)
+                        .wrap()
+                        .max_lines(4),
+                ),
+        );
+    if quote_chars > forgeflow_core::context::CONTEXT_QUOTE_MAX_CHARS {
+        let max = forgeflow_core::context::CONTEXT_QUOTE_MAX_CHARS;
+        box_el = box_el.child(
+            text(format!(
+                "Highlight is {quote_chars} characters — select at most {max} characters."
+            ))
+            .font(fs(9.2, 600.0))
+            .color(p.red)
+            .wrap(),
+        );
+    }
+    let field = text_input(&s.comment_body, fs(11.0, 500.0))
+        .key("comment-body-input")
+        .label("Comment for agents")
+        .placeholder(
+            "Ask an agent about this passage, or leave a note for the backlog…",
+            p.cream_muted,
+        )
+        .color(strong)
+        .fill(Color::srgb(0xffffff))
+        .border(1.0, p.cream_line)
+        .radius(9.0)
+        .padding(8.0)
+        .max_len(8000)
+        .return_inserts_newline(true)
+        .on_edit(|s: &mut AppState| &mut s.comment_body)
+        .on_submit(|s: &mut AppState, _tx| s.submit_comment());
+    let author = text_input(&s.comment_author, fs(10.0, 500.0))
+        .key("comment-author-input")
+        .single_line()
+        .label("Your name")
+        .placeholder("Your name (optional)", p.cream_muted)
+        .color(strong)
+        .fill(Color::srgb(0xffffff))
+        .border(1.0, p.cream_line)
+        .radius(8.0)
+        .px(8.0)
+        .h(28.0)
+        .w(146.0)
+        .max_len(60)
+        .on_edit(|s: &mut AppState| &mut s.comment_author);
+    box_el.child(rune::auto_grow(field, 2, 5)).child(
+        row()
+            .w_full()
+            .gap(7.0)
+            .items_center()
+            .child(author)
+            .child(
+                text("⌘/Ctrl+Enter sends")
+                    .font(fs(8.6, 500.0))
+                    .color(p.cream_muted),
+            )
+            .child(el().grow(1.0).h(1.0).fill(Color::TRANSPARENT))
+            .child(primary_button(
+                p,
+                "comment-submit".to_string(),
+                "Send to agent inbox",
+                |s: &mut AppState| s.submit_comment(),
+            )),
+    )
 }
 
 fn markdown_lines(p: &Palette, source: &str) -> El {
@@ -570,7 +1148,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                         text(line.to_string())
                             .font(fs(10.0, 500.0).mono())
                             .color(strong)
-                            .wrap(),
+                            .wrap()
+                            .selectable(true),
                     ),
             );
             continue;
@@ -584,7 +1163,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     .font(TextStyle::new(21.0, 800.0).tracking(-0.2))
                     .color(strong)
                     .wrap()
-                    .pb(2.0),
+                    .pb(2.0)
+                    .selectable(true),
             );
         } else if let Some(rest) = trimmed.strip_prefix("## ") {
             body = body.child(
@@ -598,7 +1178,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     .child(
                         text(rest.to_string())
                             .font(ui::label_style(9.5, 800.0))
-                            .color(c(0x8a5a2a)),
+                            .color(c(0x8a5a2a))
+                            .selectable(true),
                     ),
             );
         } else if let Some(rest) = trimmed.strip_prefix("### ") {
@@ -607,7 +1188,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     .font(fs(12.5, 800.0))
                     .color(strong)
                     .wrap()
-                    .pt(4.0),
+                    .pt(4.0)
+                    .selectable(true),
             );
         } else if let Some(rest) = trimmed.strip_prefix("> ") {
             body = body.child(
@@ -625,7 +1207,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     .child(
                         ui::inline_md(p, rest, 10.5, p.cream_muted, p.cream_muted, code_bg)
                             .grow(1.0)
-                            .min_w(0.0),
+                            .min_w(0.0)
+                            .selectable(true),
                     ),
             );
         } else if let Some(rest) = trimmed.strip_prefix("- [ ] ") {
@@ -645,7 +1228,8 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     .child(
                         ui::inline_md(p, rest, 12.0, strong, strong, code_bg)
                             .grow(1.0)
-                            .min_w(0.0),
+                            .min_w(0.0)
+                            .selectable(true),
                     ),
             );
         } else if trimmed.starts_with('|') {
@@ -657,11 +1241,16 @@ fn markdown_lines(p: &Palette, source: &str) -> El {
                     text(line.to_string())
                         .font(fs(9.5, 500.0).mono())
                         .color(p.cream_muted)
-                        .wrap(),
+                        .wrap()
+                        .selectable(true),
                 );
             }
         } else {
-            body = body.child(ui::inline_md(p, trimmed, 12.0, strong, strong, code_bg).w_full());
+            body = body.child(
+                ui::inline_md(p, trimmed, 12.0, strong, strong, code_bg)
+                    .w_full()
+                    .selectable(true),
+            );
         }
     }
     body
@@ -700,22 +1289,31 @@ fn check_line(p: &Palette, rest: &str, checked: bool, code_bg: Color) -> El {
         .child(
             ui::inline_md(p, rest, 12.0, strong, strong, code_bg)
                 .grow(1.0)
-                .min_w(0.0),
+                .min_w(0.0)
+                .selectable(true),
         )
 }
 
+/* -------------------------------------------------------------------- Side */
+
 fn context_side(s: &AppState, p: &Palette) -> El {
+    col()
+        .w(268.0)
+        .gap(12.0)
+        .items_start()
+        .child(budget_card(s, p))
+        .child(selected_file_card(s, p))
+        .child(inbox_card(s, p))
+}
+
+fn budget_card(s: &AppState, p: &Palette) -> El {
     let budget = s.agents_md_budget.max(1);
     let lines = s.agents_md_lines;
     let ratio = lines as f32 / budget as f32;
     let over = ratio > 1.0;
     let budget_color = if over { p.red } else { p.lilac };
-    let depth = s
-        .selected_project()
-        .map(|pr| pr.depth.clone())
-        .unwrap_or_else(|| "—".to_string());
 
-    let budget_panel = col()
+    col()
         .w_full()
         .padding(13.0)
         .gap(7.0)
@@ -768,133 +1366,449 @@ fn context_side(s: &AppState, p: &Palette) -> El {
             .color(if over { p.red } else { p.muted })
             .wrap()
             .max_lines(2),
+        )
+}
+
+fn meta_row(p: &Palette, label: &str, value: String) -> El {
+    row()
+        .w_full()
+        .justify_between()
+        .items_center()
+        .gap(8.0)
+        .child(text(label.to_string()).font(fs(9.6, 500.0)).color(p.muted))
+        .child(
+            text(value)
+                .font(fs(9.6, 600.0))
+                .color(p.ink_soft)
+                .truncate(),
+        )
+}
+
+fn selected_file_card(s: &AppState, p: &Palette) -> El {
+    let info = s
+        .context_file
+        .as_deref()
+        .and_then(|path| s.context_files.iter().find(|f| f.path == path));
+    let mut card = col()
+        .key("selected-file-card")
+        .w_full()
+        .padding(13.0)
+        .gap(7.0)
+        .radius(16.0)
+        .fill(p.surface)
+        .border(1.0, p.line)
+        .child(ui::section_label(p, "SELECTED FILE", None));
+    if let Some(info) = info {
+        let (kind_label, kind_color) = kind_meta(&info.kind);
+        let (open_notes, total_notes) = s.comment_counts_for_file(&info.path);
+        let tracked = s.tracked_items_for_file(&info.path);
+        let contents = format!(
+            "{} lines · {}{}",
+            info.lines,
+            format_bytes(info.bytes),
+            if info.truncated { " (truncated)" } else { "" }
         );
+        card = card
+            .child(
+                row()
+                    .w_full()
+                    .gap(7.0)
+                    .items_center()
+                    .child(
+                        row()
+                            .h(20.0)
+                            .px(7.0)
+                            .center()
+                            .radius(999.0)
+                            .fill(kind_color.alpha(0.16))
+                            .child(
+                                text(kind_label)
+                                    .font(ui::label_style(8.2, 800.0))
+                                    .color(kind_color),
+                            ),
+                    )
+                    .child(
+                        text(info.title.clone())
+                            .font(fs(11.2, 700.0))
+                            .color(p.ink)
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    ),
+            )
+            .child(
+                text(info.path.clone())
+                    .font(fs(8.8, 600.0).mono())
+                    .color(p.muted)
+                    .truncate(),
+            )
+            .child(ui::divider(p))
+            .child(meta_row(p, "Contents", contents))
+            .child(meta_row(
+                p,
+                "Inbox notes",
+                format!("{open_notes} open · {total_notes} total"),
+            ))
+            .child(meta_row(p, "Tracked tasks", tracked.to_string()))
+            .child(meta_row(p, "Updated", format_stamp(&s.refreshed_at)));
+    } else {
+        card = card.child(
+            text("No context file selected.")
+                .font(fs(10.0, 500.0))
+                .color(p.faint),
+        );
+    }
+    card
+}
 
-    let indexer_short = s
-        .indexer_mode
-        .split_whitespace()
-        .next()
-        .unwrap_or("disabled");
-    let files_panel = col()
+fn inbox_card(s: &AppState, p: &Palette) -> El {
+    let open = s.open_comment_count();
+    let total = s.comments.len();
+    let mut card = col()
+        .key("inbox-card")
         .w_full()
         .padding(13.0)
         .gap(8.0)
         .radius(16.0)
         .fill(p.surface)
         .border(1.0, p.line)
-        .child(ui::section_label(p, "WORKSPACE FILES", None))
-        .child(file_row(
-            p,
-            p.orange,
-            "ACTIVE.md",
-            ".workflow/",
-            format!("{} lines · {} B", s.active_md_lines, s.active_md_bytes),
-            !s.active_md.is_empty(),
-        ))
-        .child(file_row(
-            p,
-            p.lilac,
-            "tracker.jsonl",
-            ".workflow/",
-            format!("{} items", s.total()),
-            s.tracker_exists,
-        ))
-        .child(file_row(
-            p,
-            p.mint,
-            "AGENTS.md",
-            "./",
-            format!("{lines} / {budget} lines"),
-            s.agents_md_exists,
-        ))
-        .child(file_row(
-            p,
-            p.sky,
-            "config.json",
-            ".workflow/",
-            format!("{depth} · indexer {indexer_short}"),
-            true,
-        ));
-
-    let refresh_panel = col()
-        .w_full()
-        .padding(13.0)
-        .gap(8.0)
-        .radius(16.0)
-        .fill(p.surface)
-        .border(1.0, p.line)
-        .child(ui::section_label(p, "WORKSPACE", None))
         .child(
             row()
                 .w_full()
                 .justify_between()
                 .items_center()
-                .gap(8.0)
+                .child(ui::eyebrow(p, "AGENT INBOX", p.orange_light))
                 .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text("Last refreshed").font(fs(9.5, 600.0)).color(p.muted))
-                        .child(
-                            text(format_stamp(&s.refreshed_at))
-                                .font(fs(10.0, 600.0).mono())
-                                .color(p.ink_soft)
-                                .truncate(),
-                        ),
-                )
-                .child(ui::ghost_button(
-                    p,
-                    "ctx-refresh",
-                    "Refresh",
-                    |s: &mut AppState| s.refresh_all(),
-                )),
-        )
-        .child(
-            row().gap(5.0).items_center().child(ui::kbd(p, "R")).child(
-                text("also polls tracker.jsonl every 2s")
-                    .font(fs(9.0, 500.0))
-                    .color(p.faint),
-            ),
+                    text(format!("{open} open · {total} total"))
+                        .font(fs(8.8, 700.0).mono())
+                        .color(p.faint),
+                ),
         );
 
-    col()
-        .w(272.0)
-        .gap(12.0)
-        .items_start()
-        .child(budget_panel)
-        .child(files_panel)
-        .child(refresh_panel)
+    let mut filters = row()
+        .w_full()
+        .h(28.0)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(9.0)
+        .fill(p.surface2)
+        .border(1.0, p.line);
+    for filter in [
+        CommentFilter::All,
+        CommentFilter::Open,
+        CommentFilter::Resolved,
+    ] {
+        let active = s.comment_filter == filter;
+        filters = filters.child(
+            row()
+                .key(format!("inbox-filter-{}", filter.key()))
+                .grow(1.0)
+                .h(24.0)
+                .center()
+                .radius(7.0)
+                .fill(if active {
+                    p.surface3
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(if active {
+                    p.surface3
+                } else {
+                    p.surface.alpha(0.65)
+                })
+                .focusable(true)
+                .role("button")
+                .label(format!("Show {} comments", filter.label().to_lowercase()))
+                .on_press(move |s: &mut AppState| s.comment_filter = filter)
+                .child(
+                    text(filter.label())
+                        .font(fs(9.4, if active { 800.0 } else { 600.0 }))
+                        .color(if active { p.ink } else { p.muted }),
+                ),
+        );
+    }
+    card = card.child(filters);
+
+    let comments: Vec<AgentComment> = s.filtered_comments().into_iter().cloned().collect();
+    let mut list = col().key("inbox-list").w_full().gap(8.0);
+    if comments.is_empty() {
+        let message = if s.comments.is_empty() {
+            "No comments yet. Highlight any passage in a context file to leave a note for agents."
+        } else {
+            "No comments match this filter."
+        };
+        list = list.child(
+            col()
+                .w_full()
+                .py(16.0)
+                .px(10.0)
+                .center()
+                .radius(12.0)
+                .border(1.0, p.line)
+                .border_dash(4.0, 4.0)
+                .child(
+                    text(message)
+                        .font(fs(9.8, 500.0))
+                        .color(p.faint)
+                        .wrap()
+                        .max_w(206.0)
+                        .align(Align::Center),
+                ),
+        );
+    } else {
+        for comment in &comments {
+            list = list.child(comment_card(s, p, comment));
+        }
+    }
+    card.child(list.max_h(404.0).scroll(ScrollSpec::default()))
 }
 
-fn file_row(p: &Palette, color: Color, name: &str, dir: &str, meta: String, present: bool) -> El {
-    row()
+fn comment_card(s: &AppState, p: &Palette, comment: &AgentComment) -> El {
+    let open = comment.status == "open";
+    let status_color = if open { p.orange_light } else { p.mint };
+    let next_label = if open { "Mark resolved" } else { "Reopen" };
+    let prompt = s
+        .copy_prompt(&comment.id)
+        .unwrap_or_else(|| comment_prompt(comment));
+    let id_copy = comment.id.clone();
+    let id_reply = comment.id.clone();
+    let id_status = comment.id.clone();
+    let file_click = comment.file.clone();
+
+    let mut card = col()
+        .key(format!("comment-{}", comment.id))
         .w_full()
-        .items_start()
-        .gap(8.0)
-        .child(col().pt(3.5).child(ui::dot(color, 6.0)))
+        .padding(10.0)
+        .gap(7.0)
+        .radius(12.0)
+        .fill(if open { p.surface2 } else { p.surface })
+        .border(1.0, if open { p.orange.alpha(0.28) } else { p.line })
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(1.0)
+            row()
+                .w_full()
+                .items_center()
+                .gap(6.0)
+                .child(
+                    text(comment.id.clone())
+                        .font(fs(9.0, 800.0).mono())
+                        .color(p.ink),
+                )
                 .child(
                     row()
-                        .gap(5.0)
-                        .items_center()
+                        .h(17.0)
+                        .px(5.0)
+                        .center()
+                        .radius(999.0)
+                        .fill(if open {
+                            p.orange.alpha(0.18)
+                        } else {
+                            p.mint.alpha(0.14)
+                        })
                         .child(
-                            text(name.to_string())
-                                .font(fs(10.5, 600.0).mono())
-                                .color(p.ink),
-                        )
-                        .child(
-                            text(if present { dir } else { "missing" })
-                                .font(fs(8.5, 600.0).mono())
-                                .color(if present { p.faint } else { p.red }),
+                            text(if open { "Open" } else { "Resolved" })
+                                .font(fs(8.2, 800.0))
+                                .color(status_color),
                         ),
                 )
-                .child(text(meta).font(fs(9.0, 500.0)).color(p.muted).truncate()),
+                .child(el().grow(1.0).h(1.0).fill(Color::TRANSPARENT))
+                .child(
+                    text(format_short(&comment.updated_at))
+                        .font(fs(8.2, 600.0).mono())
+                        .color(p.faint),
+                ),
         )
+        .child(
+            row()
+                .key(format!("comment-file-{}", comment.id))
+                .w_full()
+                .h(22.0)
+                .px(5.0)
+                .gap(5.0)
+                .center_y()
+                .radius(6.0)
+                .fill(p.surface)
+                .hover(p.surface3)
+                .press_scale(0.985)
+                .focusable(true)
+                .role("button")
+                .label(format!("Open context file {}", comment.file))
+                .on_press(move |s: &mut AppState| {
+                    s.open_context_file(&file_click, true);
+                })
+                .child(
+                    text("FILE")
+                        .font(ui::label_style(7.6, 800.0))
+                        .color(p.faint),
+                )
+                .child(
+                    text(comment.file.clone())
+                        .font(fs(8.8, 600.0).mono())
+                        .color(p.sky)
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(7.0)
+                .items_start()
+                .child(
+                    el().w(2.0)
+                        .h(15.0)
+                        .radius(1.0)
+                        .fill(p.orange.alpha(0.65))
+                        .mt(2.0),
+                )
+                .child(
+                    text(comment.quote.clone())
+                        .font(fs(9.4, 500.0))
+                        .color(p.muted)
+                        .wrap()
+                        .max_lines(4)
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        )
+        .child(
+            text(comment.body.clone())
+                .font(fs(10.6, 500.0))
+                .color(p.ink_soft)
+                .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(5.0)
+                .child(ui::avatar(p, &comment.author, 16.0))
+                .child(
+                    text(comment.author.clone())
+                        .font(fs(9.4, 700.0))
+                        .color(p.ink_soft),
+                ),
+        );
+
+    if !comment.replies.is_empty() {
+        let mut replies = col().w_full().gap(6.0).pl(8.0);
+        for reply in &comment.replies {
+            replies = replies.child(
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(
+                        row()
+                            .items_center()
+                            .gap(5.0)
+                            .child(ui::avatar(p, &reply.author, 14.0))
+                            .child(
+                                text(reply.author.clone())
+                                    .font(fs(9.0, 700.0))
+                                    .color(p.mint),
+                            )
+                            .child(
+                                text(format_short(&reply.created_at))
+                                    .font(fs(8.0, 600.0).mono())
+                                    .color(p.faint),
+                            ),
+                    )
+                    .child(
+                        text(reply.body.clone())
+                            .font(fs(9.8, 500.0))
+                            .color(p.ink_soft)
+                            .wrap(),
+                    ),
+            );
+        }
+        card = card.child(replies);
+    }
+
+    let mut actions = row()
+        .w_full()
+        .gap(5.0)
+        .items_center()
+        .child(mini_button_tx(
+            p,
+            format!("comment-copy-{id_copy}"),
+            "Copy for agent",
+            move |_, tx| tx.copy(prompt.clone()),
+        ))
+        .child(mini_button(
+            p,
+            format!("comment-reply-{id_reply}"),
+            "Reply",
+            move |s: &mut AppState| s.begin_reply(&id_reply),
+        ))
+        .child(mini_button(
+            p,
+            format!("comment-status-{id_status}"),
+            next_label,
+            move |s: &mut AppState| s.toggle_comment_status(&id_status),
+        ));
+    if s.reply_target.as_deref() == Some(comment.id.as_str()) {
+        actions = actions.child(el());
+    }
+    card = card.child(actions);
+
+    if s.reply_target.as_deref() == Some(comment.id.as_str()) {
+        let field = text_input(&s.reply_body, fs(10.0, 500.0))
+            .key("reply-body-input")
+            .label("Reply to this comment")
+            .placeholder("Reply to this comment for the backlog…", p.faint)
+            .color(p.ink)
+            .fill(p.surface)
+            .border(1.0, p.line_strong)
+            .radius(8.0)
+            .padding(7.0)
+            .max_len(8000)
+            .return_inserts_newline(true)
+            .on_edit(|s: &mut AppState| &mut s.reply_body)
+            .on_submit(|s: &mut AppState, _tx| s.submit_reply());
+        let author = text_input(&s.reply_author, fs(9.2, 500.0))
+            .key("reply-author-input")
+            .single_line()
+            .label("Your name")
+            .placeholder("Your name (optional)", p.faint)
+            .color(p.ink)
+            .fill(p.surface)
+            .border(1.0, p.line_strong)
+            .radius(8.0)
+            .px(7.0)
+            .h(26.0)
+            .w(112.0)
+            .max_len(60)
+            .on_edit(|s: &mut AppState| &mut s.reply_author);
+        card = card.child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .pt(2.0)
+                .on_escape(|s: &mut AppState, _| s.cancel_reply())
+                .child(rune::auto_grow(field, 2, 4))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(5.0)
+                        .items_center()
+                        .child(author)
+                        .child(el().grow(1.0).h(1.0).fill(Color::TRANSPARENT))
+                        .child(mini_button(
+                            p,
+                            "reply-cancel".to_string(),
+                            "Cancel",
+                            |s: &mut AppState| s.cancel_reply(),
+                        ))
+                        .child(primary_button(
+                            p,
+                            "reply-send".to_string(),
+                            "Send reply",
+                            |s: &mut AppState| s.submit_reply(),
+                        )),
+                ),
+        );
+    }
+    card
 }
 
 /* ----------------------------------------------------------------- Drawer */
@@ -921,6 +1835,7 @@ pub fn drawer(s: &AppState, item: &TrackerEvent, p: &Palette) -> El {
         .gap(11.0)
         .scroll(ScrollSpec::default())
         .on_press(|_: &mut AppState| {})
+        .on_escape(|s: &mut AppState, _| s.selected_task = None)
         .box_shadow(rune::Shadow {
             x: -14.0,
             y: 0.0,

@@ -576,6 +576,7 @@ dependencies = [
  "forgeflow-indexer",
  "serde",
  "serde_json",
+ "tempfile",
  "tiny_http",
 ]
 

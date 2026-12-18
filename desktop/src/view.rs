@@ -359,6 +359,7 @@ fn tabs(s: &AppState, p: &Palette) -> El {
         .radius(999.0)
         .fill(p.surface)
         .border(1.0, p.line);
+    let open_comments = s.open_comment_count();
     for tab in [Tab::Board, Tab::History, Tab::Context] {
         let active = s.tab == tab;
         let label = match tab {
@@ -366,33 +367,53 @@ fn tabs(s: &AppState, p: &Palette) -> El {
             Tab::History => "History",
             Tab::Context => "Context",
         };
-        bar = bar.child(
-            row()
-                .key(format!("tab-{}", label.to_lowercase()))
-                .h(28.0)
-                .px(10.0)
-                .center()
-                .radius(999.0)
-                .fill(if active {
-                    p.surface3
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if active {
-                    p.surface3
-                } else {
-                    p.surface2.alpha(0.7)
-                })
-                .focusable(true)
-                .role("tab")
-                .label(format!("{label} tab"))
-                .on_press(move |s: &mut AppState| s.tab = tab)
-                .child(
-                    text(label)
-                        .font(fs(11.5, if active { 700.0 } else { 500.0 }))
-                        .color(if active { p.ink } else { p.muted }),
-                ),
-        );
+        let mut button = row()
+            .key(format!("tab-{}", label.to_lowercase()))
+            .h(28.0)
+            .px(10.0)
+            .gap(6.0)
+            .center()
+            .radius(999.0)
+            .fill(if active {
+                p.surface3
+            } else {
+                Color::TRANSPARENT
+            })
+            .hover(if active {
+                p.surface3
+            } else {
+                p.surface2.alpha(0.7)
+            })
+            .focusable(true)
+            .role("tab")
+            .label(match tab {
+                Tab::Context if open_comments > 0 => {
+                    format!("Context tab, {open_comments} open comments")
+                }
+                _ => format!("{label} tab"),
+            })
+            .on_press(move |s: &mut AppState| s.tab = tab)
+            .child(
+                text(label)
+                    .font(fs(11.5, if active { 700.0 } else { 500.0 }))
+                    .color(if active { p.ink } else { p.muted }),
+            );
+        if tab == Tab::Context && open_comments > 0 {
+            button = button.child(
+                row()
+                    .h(17.0)
+                    .px(5.0)
+                    .center()
+                    .radius(999.0)
+                    .fill(p.orange.alpha(0.22))
+                    .child(
+                        text(open_comments.to_string())
+                            .font(fs(9.0, 800.0))
+                            .color(p.orange_light),
+                    ),
+            );
+        }
+        bar = bar.child(button);
     }
     bar
 }
@@ -443,6 +464,39 @@ fn content(s: &AppState, p: &Palette) -> El {
 
     if s.projects.is_empty() {
         return page.child(panels::empty_workspace(p));
+    }
+
+    if let Some(notice) = &s.notice {
+        let accent = if notice.error { p.red } else { p.mint };
+        page = page.child(
+            row()
+                .key("notice-banner")
+                .w_full()
+                .px(12.0)
+                .py(9.0)
+                .gap(9.0)
+                .items_center()
+                .radius(12.0)
+                .fill(accent.alpha(0.12))
+                .border(1.0, accent.alpha(0.35))
+                .role("status")
+                .label(notice.text.clone())
+                .child(ui::dot(accent, 7.0))
+                .child(
+                    text(notice.text.clone())
+                        .font(fs(11.5, 600.0))
+                        .color(if notice.error { p.orange_light } else { p.mint })
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(ui::ghost_button(
+                    p,
+                    "notice-dismiss",
+                    "Dismiss",
+                    |s: &mut AppState| s.dismiss_notice(),
+                )),
+        );
     }
 
     page = match s.tab {

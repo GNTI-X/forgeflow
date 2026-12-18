@@ -171,6 +171,46 @@ pub fn board_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/")
 }
 
+/// Percent-encode a single URL query component.
+pub fn percent_encode_component(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Build a live-board URL that deep-links to a tab, a specific context file,
+/// or a tracker item drawer (e.g. `?tab=context&file=docs/ARCH.md`).
+pub fn board_deep_url(
+    port: u16,
+    tab: Option<&str>,
+    file: Option<&str>,
+    item: Option<&str>,
+) -> String {
+    let mut params: Vec<String> = Vec::new();
+    if let Some(tab) = tab.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(format!("tab={}", percent_encode_component(tab)));
+    }
+    if let Some(file) = file.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(format!("file={}", percent_encode_component(file)));
+    }
+    if let Some(item) = item.map(str::trim).filter(|s| !s.is_empty()) {
+        params.push(format!("item={}", percent_encode_component(item)));
+    }
+    let base = board_url(port);
+    if params.is_empty() {
+        base
+    } else {
+        format!("{base}?{}", params.join("&"))
+    }
+}
+
 fn platform_browser_candidates(platform: &str, url: &str) -> Vec<(String, Vec<String>)> {
     match platform {
         "macos" => vec![("open".to_string(), vec![url.to_string()])],
@@ -242,6 +282,19 @@ mod tests {
     #[test]
     fn board_url_is_loopback() {
         assert_eq!(board_url(4321), "http://127.0.0.1:4321/");
+        assert_eq!(percent_encode_component("docs/A B.md"), "docs%2FA%20B.md");
+        assert_eq!(
+            board_deep_url(4321, Some("context"), Some("docs/ARCH.md"), None),
+            "http://127.0.0.1:4321/?tab=context&file=docs%2FARCH.md"
+        );
+        assert_eq!(
+            board_deep_url(4321, Some("board"), None, Some("F-001")),
+            "http://127.0.0.1:4321/?tab=board&item=F-001"
+        );
+        assert_eq!(
+            board_deep_url(4321, None, None, None),
+            "http://127.0.0.1:4321/"
+        );
     }
 
     #[test]

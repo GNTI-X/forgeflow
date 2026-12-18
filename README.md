@@ -2,7 +2,7 @@
 
 **Universal engineering workflow + durable project memory for every coding agent.**
 
-One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a local Notice Board, hybrid context search, and an MCP server.
+One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, and an MCP server.
 
 ---
 
@@ -58,10 +58,12 @@ AGENTS.md                       # your context + managed ForgeFlow block (≤170
   plans/NNN-slug.md             # per-feature specs
   board.html                    # zero-build static Notice Board
   board-data.js                 # generated board data (gitignored)
+  comments.json                 # highlight-to-agent inbox backlog (gitignored)
+  HANDOFF.md                    # local cross-harness brief (gitignored)
   index.db                      # BLAKE3 incremental index (gitignored)
   security/                     # private security audit findings (gitignored)
   reviews/                      # private review findings (gitignored)
-  .gitignore                    # protects local runtime state and private findings
+  .gitignore                    # protects runtime state, inbox, handoff, and private findings
 ```
 
 ---
@@ -184,13 +186,19 @@ args = ["mcp"]
 | --- | --- |
 | `context_search` | Semantic + lexical search across indexed project context; returns file path, heading, snippet, score |
 | `context_reindex` | Incremental BLAKE3 re-index; only changed/new files are re-embedded |
+| `context_files` | List every discoverable context file the Notice Board and desktop expose (same bounds and kinds); `include_content: true` returns all bounded contents in one call |
+| `context_read` | Read one discoverable context file by repository-relative `path`; arbitrary files and path traversal are refused |
+| `comments_list` | Read the local highlight-to-agent inbox (`.workflow/comments.json`), filtered by `status` (`open`/`resolved`/`all`), `file`, and `limit` |
+| `comments_add` | Add a comment anchored to highlighted text (`file`, `quote`, `body`, optional `author` default `user`) |
+| `comments_reply` | Append an agent reply (`id`, `body`, optional `author` default `agent`; `resolve: true` closes the comment in the same call) |
+| `comments_resolve` | Move a comment between `open` and `resolved` (default `resolved`) without replying |
 | `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
 | `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
 | `project_status` | Compact project health: depth, active/shipped counts, line budgets |
 | `handoff_brief` | Read-only cross-harness handoff: latest user request, assistant stopping point, resume hint per local harness (OpenCode, Claude Code, Codex, Antigravity, Copilot) + tracker/git state; `write=true` saves gitignored `.workflow/HANDOFF.md` |
-| `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser |
+| `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser; optional `tab` (`board|context|history`), `file`, and `item` arguments deep-link to a view, context file, or tracker item drawer |
 
-If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` for the browser view.
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` (with `--tab`, `--file`, and `--item` deep links) for the browser view.
 
 ---
 
@@ -203,7 +211,13 @@ forgeflow track add "Billing idempotency" --phase architect --agent opencode
 forgeflow track update F-001 --phase develop --status in_progress --notes "API done"
 forgeflow track list --phase develop
 forgeflow track sync                      # regenerate ACTIVE.md + board-data.js + registry
+forgeflow context list                    # every context file shared by board, CLI, MCP, desktop
+forgeflow context show docs/ARCHITECTURE.md
+forgeflow comments list --status open     # highlight-to-agent inbox backlog
+forgeflow comments reply c-001 --body "Covered in docs/ARCHITECTURE.md" --resolve
 forgeflow board --open                    # start/reuse live board + open it in the browser
+forgeflow board --open --file docs/ARCHITECTURE.md  # deep link to Context tab + file
+forgeflow board --open --item F-004       # deep link to a tracker item drawer
 forgeflow board --serve                    # foreground live Notice Board at http://127.0.0.1:4321
 forgeflow handoff                         # where did other local agents/harnesses stop?
 forgeflow handoff --write                 # save the gitignored local .workflow/HANDOFF.md brief
@@ -303,6 +317,49 @@ forgeflow handoff --json                            # structured output for tool
 
 ---
 
+## Context browser, recall & highlight-to-agent inbox
+
+Every surface — Notice Board, desktop Mission Control, CLI, and MCP — reads the same bounded set of **context files**, so a person can highlight a passage and leave a note that the next agent picks up without pasting logs into chat.
+
+### Context files (shared by board, CLI, MCP, desktop)
+
+- **Discovered set**: `.workflow/ACTIVE.md`, `AGENTS.md`, `.workflow/design.md`, `design.md`, root `README.md`, `.workflow/HANDOFF.md`, `.workflow/plans/*.md` (excluding `template.md`), markdown/text files under `docs/` and `.workflow/plans/`, and tracker `spec_path` files. Kinds are `active`, `agents`, `design`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
+- **Bounded and safe**: at most **48 files**; each read is capped at **64 KiB** (larger files are marked `truncated`); paths are normalized repository-relative; `.git`, `node_modules`, `target`, `dist`, `build`, `vendor`, `licenses`, `__pycache__`, and hidden subdirectories are skipped; symlinks are refused in every path component. `..`, absolute paths, NUL bytes, and files outside the discovered set are rejected.
+- **CLI**: `forgeflow context list [--json]` prints path, kind, line count, bytes, and truncation; `forgeflow context show <path> [--json]` prints one file.
+- **MCP**: `context_files` returns metadata for every file (`include_content: true` returns all bounded contents at once) and `context_read` returns one file by path — enough for an agent to read all context in one or two calls.
+
+### Highlight-to-agent comment inbox
+
+- **Leaving a note**: on the Notice Board or desktop Context tab, select any passage in the rendered paper and submit the **Comment on selection** composer (optional name, default author `user`). The highlighted quote and note are stored locally; **Copy for agent** produces a ready-to-paste prompt with file, quote, thread, and the MCP reply hint.
+- **Working the inbox**: filter **All / Open / Resolved**, reply inline (default author `agent`), mark resolved or reopen, and watch the open-count badge on the Context tab and Notice Board rail. Items sort open-first, then newest activity; the desktop app polls `.workflow/comments.json` and the selected context file, and the live board polls `/api/state` every 3s.
+- **Storage**: `.workflow/comments.json` — a local, pretty-printed JSON array (gitignored through `.workflow/.gitignore`, written atomically, up to 500 comments; quote ≤4,000 chars, body ≤8,000 chars, author ≤60 chars). IDs look like `c-001`; replies look like `c-001-r-001`.
+- **Agent loop**: `comments_list` (`status: "open"`) → `context_read` for the file and quote → `comments_reply` with `resolve: true` (or CLI `forgeflow comments reply c-001 --body "..." --resolve`). Everything stays on disk in the repo, so any harness sees the same backlog.
+
+```bash
+forgeflow context list
+forgeflow context show docs/ARCHITECTURE.md
+forgeflow comments list --status open --file docs/ARCHITECTURE.md
+forgeflow comments add docs/ARCHITECTURE.md --quote "Event sourcing powers the billing ledger." --body "Does this cover refunds too?"
+forgeflow comments reply c-001 --body "Yes — see the Decisions section." --author opencode --resolve
+forgeflow comments resolve c-001 --status open   # reopen
+```
+
+### Deep links
+
+- **Browser / CLI / MCP**: `?tab=board|context|history&file=<context path>&item=<tracker id>`; the same parameters are accepted after `#` (e.g. `#?tab=context&file=docs/ARCHITECTURE.md`) and query parameters win when both are present. `--file` implies the Context tab, `--item` implies Board, and both together open the item drawer over the context view. Unknown tabs, missing files, or missing tracker items show an error toast/notice instead of failing silently.
+  - `forgeflow board --open --file docs/ARCHITECTURE.md`
+  - `forgeflow board --open --item F-004`
+  - `forgeflow board --serve`, then open `http://127.0.0.1:4321/?tab=context&file=docs%2FARCHITECTURE.md`
+  - MCP `board_open` accepts the same `tab`, `file`, and `item` arguments and validates them before opening the browser.
+- **Live HTTP API** (`forgeflow board --serve`):
+  - `GET /api/state` — full `BoardState`: project, items, `active_md`, `context_files`, `comments`, and `open_comments`.
+  - `GET /api/context?path=<relative path>` — one `ContextFile`.
+  - `GET /api/comments?status=open|resolved|all&file=<path>&limit=<n>` — filtered inbox list.
+  - `POST /api/comments` — JSON body with `action: "add" | "reply" | "resolve"`; returns `{ "comment": …, "state": … }` and rewrites the static board. Requires `Content-Type: application/json` (415 otherwise), rejects bodies over 160 KiB, and rejects any non-loopback `Origin` with 403. Responses carry `Cache-Control: no-store`.
+  - `GET /board-data.js` — dynamic `window.__FORGEFLOW_DATA__ = …` script used by the static board.
+
+---
+
 ## Mission Control: Notice Board & desktop dashboard
 
 Both interfaces share one warm-charcoal visual system — an ambient orange/indigo glow, a project rail with an `AGENTS.md` budget meter, a violet hero with an in-flight pulse card, four stat cards (Open work, Shipped, `AGENTS.md` budget, Context indexer), five phase columns with charcoal cards for open work and pastel peach/coral/lavender/mint cards for in-progress, blocked, accepted, and done work.
@@ -313,9 +370,11 @@ Both interfaces share one warm-charcoal visual system — an ambient orange/indi
 
 - **Static board**: `.workflow/board.html` is a single self-contained offline file (embedded Manrope + Space Grotesk fonts, no CDN) written by `init`, `track`, `sync`, and `upgrade`.
 - **Agent-triggered browser view**: `forgeflow board --open` (or the `board_open` MCP tool) refreshes board data, starts or reuses a background live server, and opens the Notice Board in the default browser. Use it whenever a user asks to "show me the board", "open the dashboard", or "see what is going on".
-- **Live server**: `forgeflow board --serve --port 4321` (add `--open` to open the browser too) serves the board plus `/api/state` (polled every 3s, preserving filters, search, and the open drawer) and dynamic `/board-data.js`.
-- **Board features**: five-column kanban with horizontal scroll on narrow screens, pill phase filters, a status filter, clear-filters action, multi-token search (`/`), a right-side task detail drawer (`Esc` to close), a date-grouped History timeline, a cream-paper rendered `ACTIVE.md` Context viewer, live connection indicator, refresh button, and a New task modal (`n`) that builds a copyable `forgeflow track add ...` command with live preview.
-- **Mobile-ready**: below 860px the icon rail becomes a bottom bar, filters scroll inside their own container, and the kanban snaps column by column.
+- **Live server**: `forgeflow board --serve --port 4321` (add `--open` to open the browser too) serves the board plus `GET /api/state` (polled every 3s, preserving filters, search, the open drawer, selected context file, and inbox), `GET /api/context?path=`, `GET /api/comments`, `POST /api/comments` (`action: add|reply|resolve`), and dynamic `/board-data.js`. See [Context browser, recall & highlight-to-agent inbox](#context-browser-recall--highlight-to-agent-inbox) for the API contract and safety rules.
+- **Board features**: five-column kanban with horizontal scroll on narrow screens, pill phase filters, a status filter, clear-filters action, multi-token search (`/`), a right-side task detail drawer (`Esc` to close), a date-grouped History timeline, live connection indicator, refresh button, and a New task modal (`n`) that builds a copyable `forgeflow track add ...` command with live preview.
+- **Context tab & inbox**: a three-column browser — searchable file rail, cream-paper rendered context file, and a side column with selected-file details and the **Agent inbox** (filter All/Open/Resolved, reply, resolve/reopen, copy for agent). Highlight any passage in the paper to open the comment composer; open comments badge the Context tab in the rail. Static boards prompt you to run `forgeflow board --open` for live commenting.
+- **Deep links**: `?tab=board|context|history&file=<context path>&item=<tracker id>` (the same parameters after `#` also work); CLI `--file`/`--item`/`--tab` and MCP `board_open` build these links. The live UI keeps the URL in sync as you switch files, open items, or change tabs, so views are shareable.
+- **Mobile-ready**: below 860px the icon rail becomes a bottom bar, filters scroll inside their own container, and the kanban snaps column by column. On the Context tab the side column drops under the paper below 1160px, and below 900px the file rail becomes a horizontal scroller with the paper and side panel stacked.
 - **Accessible contrast**: every text/background pairing (including pastel cards, filter counts, placeholders, and the orange focal stat card) is tuned for WCAG AA contrast, with keyboard focus rings, `aria-pressed` filter state, and `prefers-reduced-motion` support.
 
 | Filtered board | Task detail drawer | Context tab |
@@ -334,20 +393,29 @@ A native GPU-rendered multi-project dashboard built on [`anomalyco/rune`](https:
 
 - **Project rail** — every ForgeFlow-registered repo, most recently synced first, with depth tag and active count, plus the selected project's `AGENTS.md` line-budget meter pinned to the sidebar.
 - **Live board** — the same five phase columns, stat cards, hero, filter pills, cycling status filter, and multi-token search; polls `.workflow/tracker.jsonl` every 2s.
-- **Tabs** — Board, History (day-grouped UTC timeline), and Context (`ACTIVE.md` rendered as a cream-paper sheet with markdown formatting, plus context-budget and workspace-file side cards).
-- **Task detail drawer** — click any card or history row for ID, phase, status, agent, notes, spec path, tracker ID, and UTC timestamps.
-- **Keyboard shortcuts** — `/` search, `1`/`2`/`3` Board/History/Context, `R` refresh, `n` clear filters and return to the board, `Esc` close the drawer.
-- **Screenshots without a display** — `--snap <png> --scene <default|drawer|filtered|history|context|empty> --size 1440x1000`.
+- **Tabs** — Board, History (day-grouped UTC timeline), and Context (three-column layout: searchable context-file rail, cream-paper markdown viewer, and a side column with budget, selected-file metadata, and the Agent inbox). Context data is read directly from ForgeFlow's core modules, so the desktop sees the same files and comments as the web board, CLI, and MCP. Polling watches `tracker.jsonl`, `.workflow/comments.json`, and the selected context file, with an open-comment badge on the Context tab.
+- **Highlight-to-agent inbox** — drag-select text in the paper to open the floating **Comment on selection** composer pinned to the bottom of the viewport (content never reflows); submit to add to the inbox or clear with the button/`Esc`. Inbox cards filter All/Open/Resolved, open a single inline reply editor (default author `agent`), resolve/reopen, jump to the source file, and **Copy for agent** builds a prompt with the MCP reply hint. Drafts clear on file and project switches.
+- **Deep links** — `--tab board|history|context`, `--file <context path>`, and `--item <tracker id>` open the app directly on a view, file, or task drawer (`--file` implies Context, `--item` implies Board; both open the drawer over the viewer). Invalid tabs, missing files, or missing items show a dismissible notice instead of failing silently.
+- **Task detail drawer** — click any card or history row (or deep-link with `--item`) for ID, phase, status, agent, notes, spec path, tracker ID, and UTC timestamps.
+- **Keyboard shortcuts** — `/` focuses search (file filter on Context), `1`/`2`/`3` switch Board/History/Context, `R` refreshes, `n` clears filters and returns to the board, and `Esc` unwinds the topmost surface in order: task drawer → reply editor → held quote → notice (works even while an input is focused).
+- **Screenshots without a display** — `--snap <png> --scene <default|drawer|filtered|history|context|inbox|empty> --size 1440x1000`; launch deep-link flags work with `--snap` too.
 
 ```bash
 cd desktop && cargo run
 # Isolated registry/screenshots:
 XDG_CONFIG_HOME=/tmp/forgeflow-demo-config cargo run -- --snap /tmp/desktop.png --scene default
+# Deep-link straight to a context file or tracker item:
+cargo run -- --tab context --file docs/ARCHITECTURE.md
+cargo run -- --item F-004
 ```
 
-| Desktop task drawer | Desktop Context | Desktop filtered board |
+| Desktop task drawer | Desktop Context | Desktop inbox & composer |
 | --- | --- | --- |
-| ![Desktop drawer](docs/screenshots/desktop-task-drawer.png) | ![Desktop context](docs/screenshots/desktop-context.png) | ![Desktop filtered](docs/screenshots/desktop-filtered.png) |
+| ![Desktop drawer](docs/screenshots/desktop-task-drawer.png) | ![Desktop context](docs/screenshots/desktop-context.png) | ![Desktop inbox](docs/screenshots/desktop-inbox.png) |
+
+| Desktop filtered board | Desktop History | Desktop empty state |
+| --- | --- | --- |
+| ![Desktop filtered](docs/screenshots/desktop-filtered.png) | ![Desktop history](docs/screenshots/desktop-history.png) | ![Desktop empty](docs/screenshots/desktop-empty.png) |
 
 **Environment override**: set `FORGEFLOW_BROWSER=firefox` (or another launcher) to choose the browser used by `--open`. On headless machines the CLI prints the live URL instead of failing silently.
 
@@ -367,7 +435,13 @@ XDG_CONFIG_HOME=/tmp/forgeflow-demo-config cargo run -- --snap /tmp/desktop.png 
 | `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
 | `forgeflow track list` | List projected items, optionally `--phase` |
 | `forgeflow track sync` | Regenerate `ACTIVE.md`, `board-data.js`, project registry |
-| `forgeflow board [--open] [--serve] [--port N]` | Write static board, open the live board in the browser (background server), or serve live HTTP in the foreground |
+| `forgeflow board [--open] [--serve] [--port N] [--tab T] [--file PATH] [--item ID]` | Write static board, open the live board in the browser (background server), or serve live HTTP in the foreground; deep-link to a tab, context file, or tracker item drawer |
+| `forgeflow context list [--json]` | List discoverable context files with kind, line count, size, and truncation flag |
+| `forgeflow context show <path> [--json]` | Print one context file by repository-relative path (`--json` includes metadata + content) |
+| `forgeflow comments list [--status open\|resolved\|all] [--file PATH] [--limit N] [--json]` | List the highlight-to-agent inbox (open items first, newest activity within each group) |
+| `forgeflow comments add <file> --quote Q --body B [--author NAME]` | Add a comment anchored to highlighted text (default author `user`) |
+| `forgeflow comments reply <id> --body B [--author NAME] [--resolve]` | Append a reply (default author `agent`) and optionally resolve |
+| `forgeflow comments resolve <id> [--status resolved\|open]` | Resolve or reopen a comment without replying |
 | `forgeflow index [--quiet]` | BLAKE3 incremental re-index |
 | `forgeflow search <query> [--limit N] [--code]` | Hybrid search across indexed context |
 | `forgeflow projects` | List all ForgeFlow projects registered on this machine |
@@ -381,11 +455,11 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 
 | Path | Contents |
 | --- | --- |
-| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation, read-only harness session adapters and cross-harness handoff briefs |
+| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation, shared context-file discovery/reader, highlight-to-agent comment backlog, read-only harness session adapters and cross-harness handoff briefs |
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
 | `assets/` | Canonical `SKILL.md` workflows (including `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` templates, hooks, `board.html` |
-| `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard (excluded from default workspace build) |
+| `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard with the shared context browser and comment inbox (excluded from default workspace build) |
 | `npm/` | Thin `npx` launcher for the prebuilt binary |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |
 | `.github/workflows/` | CI (fmt, clippy, tests on Linux/macOS/Windows) and tag-triggered release builds |
