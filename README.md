@@ -281,9 +281,11 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 
 - **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): Linux x86_64/ARM64, macOS ARM64/x86_64, Windows x86_64, plus `SHA256SUMS` and auto-generated release notes.
 - **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.0` or `v0.1.0`) and verify the `SHA256SUMS` entry when present.
-- **npm launcher**: [`@gnti-x/forgeflow`](https://www.npmjs.com/package/@gnti-x/forgeflow) downloads the matching release binary and caches it under `~/.cache/forgeflow/v<version>/`.
+- **npm launcher**: `@gnti-x/forgeflow` downloads the matching release binary and caches it under `~/.cache/forgeflow/v<version>/`.
+  - **GitHub Packages** (automatic on every release): `npm install -g @gnti-x/forgeflow --registry=https://npm.pkg.github.com` (with a `read:packages` token, or `GITHUB_TOKEN` in Actions).
+  - **npmjs** (automatic when the `NPM_TOKEN` repository secret is configured): `npx @gnti-x/forgeflow init`.
 - **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump both and refresh `Cargo.lock`.
-- **Release process**: see [docs/RELEASING.md](docs/RELEASING.md). npm publishing runs automatically when the `NPM_TOKEN` repository secret is configured, and skips safely otherwise.
+- **Release process**: see [docs/RELEASING.md](docs/RELEASING.md). GitHub Packages publishing uses the workflow's `GITHUB_TOKEN`; npmjs publishing runs automatically when `NPM_TOKEN` is configured and skips safely otherwise.
 
 Verify a download manually:
 
