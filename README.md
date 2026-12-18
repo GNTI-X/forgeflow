@@ -2,7 +2,7 @@
 
 **Universal engineering workflow + durable project memory for every coding agent.**
 
-One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, a scalable task tracker, a capped session bootstrap, a local Notice Board, hybrid context search, and an MCP server.
+One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a local Notice Board, hybrid context search, and an MCP server.
 
 ---
 
@@ -19,7 +19,7 @@ ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a ne
 ```mermaid
 flowchart LR
   subgraph Setup["forgeflow init / forgeflow connect"]
-    A[Detect agents] --> B[Install 10 phase skills]
+    A[Detect agents] --> B[Install 10 phase skills + /handoff]
     A --> C[Inject AGENTS.md managed block]
     A --> D[Wire MCP + hooks per agent]
     A --> E[Create .workflow/ state]
@@ -41,10 +41,10 @@ flowchart LR
 ### The cross-session memory loop
 
 1. **Bootstrap**: every session's `AGENTS.md` tells the agent to read `AGENTS.md` + `.workflow/ACTIVE.md` first. `ACTIVE.md` is a bounded rolling window (≤120 lines) of active work, recently shipped items, and the next step — no matter how large the tracker grows.
-2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs).
+2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs; `/handoff` when switching agents or harnesses).
 3. **Record**: state transitions are appended to `.workflow/tracker.jsonl` (`forgeflow track add` / `update`), with a per-feature spec scaffolded under `.workflow/plans/NNN-slug.md`.
 4. **Recall**: when an agent needs a past decision, it runs `forgeflow search "<query>"` or calls the `context_search` MCP tool instead of loading raw logs into context.
-5. **Share**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`.
+5. **Share & hand off**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`. `forgeflow handoff` also reads each installed harness's local session store read-only so an agent in OpenCode can see exactly where Antigravity, Claude Code, Codex, or Copilot stopped and continue from there.
 
 ### What lands in your repo
 
@@ -187,9 +187,10 @@ args = ["mcp"]
 | `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
 | `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
 | `project_status` | Compact project health: depth, active/shipped counts, line budgets |
+| `handoff_brief` | Read-only cross-harness handoff: latest user request, assistant stopping point, resume hint per local harness (OpenCode, Claude Code, Codex, Antigravity, Copilot) + tracker/git state; `write=true` saves gitignored `.workflow/HANDOFF.md` |
 | `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser |
 
-If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, and `forgeflow board --open` for the browser view.
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` for the browser view.
 
 ---
 
@@ -204,13 +205,15 @@ forgeflow track list --phase develop
 forgeflow track sync                      # regenerate ACTIVE.md + board-data.js + registry
 forgeflow board --open                    # start/reuse live board + open it in the browser
 forgeflow board --serve                    # foreground live Notice Board at http://127.0.0.1:4321
+forgeflow handoff                         # where did other local agents/harnesses stop?
+forgeflow handoff --write                 # save the gitignored local .workflow/HANDOFF.md brief
 forgeflow index                           # BLAKE3 incremental re-index
 forgeflow search "idempotency credits"    # hybrid semantic + FTS5 recall
 forgeflow upgrade                         # refresh skills, hooks, MCP configs, AGENTS.md, board
 forgeflow projects                        # all tracked projects on this machine
 ```
 
-### Phase skills
+### Phase & continuity skills
 
 Installed as complete skill directories into each agent's skills directory (the security audit ships its companion reference files and Node.js helper scripts too):
 
@@ -226,6 +229,7 @@ Installed as complete skill directories into each agent's skills directory (the 
 | `/document` | Update docs, plans, and context truths |
 | `/sync` | Reconcile `AGENTS.md`, `ACTIVE.md`, specs, and incrementally re-index |
 | `/debug` | Systematic bug investigation and fix loop |
+| `/handoff` | Check where another local harness stopped (OpenCode, Claude Code, Codex, Antigravity, Copilot) and continue from its exact stopping point; keep handoff notes local |
 
 ### Where the security audit fits
 
@@ -236,6 +240,46 @@ Installed as complete skill directories into each agent's skills directory (the 
 - **Findings are private**: ForgeFlow creates `.workflow/.gitignore` with `security/` and `reviews/`, so reports, baselines, SARIF/JSON files, and sensitive review notes are never committed. `forgeflow doctor` verifies the ignore rules. Only record that an audit ran and its non-sensitive outcome in the tracker.
 
 The bundled skill is Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill, pinned and vendored with its license and a small ForgeFlow integration note; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Cross-harness continuity
+
+Work can stop in one harness and pick up in another without replaying the whole conversation. `forgeflow handoff` (also MCP `handoff_brief` and the `/handoff` skill) combines ForgeFlow's project state with **read-only** digests of the session stores each installed agent already keeps on disk:
+
+| Harness | Local store read (read-only) | Resume hint |
+| --- | --- | --- |
+| OpenCode | `~/.local/share/opencode/opencode.db` (`session_v2`, `session_message`, `session_part`) | `opencode --session <id>` |
+| Claude Code | `~/.claude/projects/*/*.jsonl` | `claude --resume <id>` |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | `codex resume <id>` |
+| Antigravity (desktop) | `~/.gemini/antigravity/conversation_summaries.db` + `conversations/*.db` (protobuf step payloads decoded) + `brain/<id>/` artifacts | Open conversation `<id>` |
+| Antigravity CLI | `~/.gemini/antigravity-cli/` (same layout) | Open conversation `<id>` |
+| GitHub Copilot | `~/.copilot/session-store.db` (`sessions`, `turns`) | Open Copilot session `<id>` |
+
+```bash
+forgeflow handoff                                   # markdown brief for matched project sessions
+forgeflow handoff --harness antigravity             # latest Antigravity desktop/CLI activity
+forgeflow handoff --all-projects --limit 5          # recent sessions across projects
+forgeflow handoff --write                           # also write gitignored .workflow/HANDOFF.md
+forgeflow handoff --json                            # structured output for tooling
+```
+
+- **What the brief includes**: project + git branch/dirty state, tracker priority items (`in_progress`/`blocked` first), `ACTIVE.md` pointer, then per harness the session title, updated time, step count, workspace, **last user request**, **assistant stopping point**, resume hint, and local Antigravity artifacts — followed by suggested next steps.
+- **Matching**: sessions match when their workspace is inside the project root or their title/prompts mention the project directory/config name (e.g. "Forge Flow" matches `forgeflow`, even when OpenCode was started from `/`). A specific `--harness` filter surfaces that harness's latest sessions even if they belong to another project; otherwise the brief falls back to the newest local sessions when nothing matches.
+- **Privacy**: stores are opened read-only and never modified; transcripts are not copied into the repo. `--write` saves `.workflow/HANDOFF.md`, which `.workflow/.gitignore` keeps out of git (and `forgeflow doctor` verifies). Never paste secrets or private security findings into shared docs.
+
+```text
+## Where other agents stopped
+
+### Antigravity CLI
+
+#### E-Commerce Frontend Redesign Revamp
+- **Session**: `15b94ad3-...` · updated 2026-12-17 13:36 UTC · 6001 steps
+- **Workspace**: `/home/.../sowa-monorepo`
+- **Last user request**: "Continue the checkout redesign where the cart summary stopped."
+- **Stopping point**: "Cart summary wired to the new totals API; next is the empty-cart state."
+- **Resume**: Open Antigravity CLI conversation 15b94ad3-...
+```
 
 ---
 
@@ -319,6 +363,7 @@ XDG_CONFIG_HOME=/tmp/forgeflow-demo-config cargo run -- --snap /tmp/desktop.png 
 | `forgeflow index [--quiet]` | BLAKE3 incremental re-index |
 | `forgeflow search <query> [--limit N] [--code]` | Hybrid search across indexed context |
 | `forgeflow projects` | List all ForgeFlow projects registered on this machine |
+| `forgeflow handoff [--write] [--json] [--harness names] [--limit N] [--all-projects]` | Cross-harness brief from local agent session stores + tracker/git; `--write` saves gitignored `.workflow/HANDOFF.md` |
 
 Global flag: `forgeflow --dir <path> <command>` targets a project directory from anywhere.
 
@@ -328,10 +373,10 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 
 | Path | Contents |
 | --- | --- |
-| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation |
+| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation, read-only harness session adapters and cross-harness handoff briefs |
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
-| `assets/` | Canonical `SKILL.md` workflows, the vendored Cloudflare `security-audit` skill, `AGENTS.md` templates, hooks, `board.html` |
+| `assets/` | Canonical `SKILL.md` workflows (including `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` templates, hooks, `board.html` |
 | `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard (excluded from default workspace build) |
 | `npm/` | Thin `npx` launcher for the prebuilt binary |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |

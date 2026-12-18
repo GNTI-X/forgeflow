@@ -5,8 +5,10 @@ pub mod agents_md;
 pub mod board;
 pub mod browser;
 pub mod config;
+pub mod continuity;
 pub mod mcp_config;
 pub mod registry;
+pub mod sessions;
 pub mod tracker;
 
 /// All canonical skills, hooks, templates, and board.html embedded directly in the binary.
@@ -20,6 +22,7 @@ pub const SKILL_NAMES: &[&str] = &[
     "check",
     "test",
     "security-audit",
+    "handoff",
     "document",
     "sync",
     "debug",

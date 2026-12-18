@@ -42,6 +42,7 @@ pub const WORKFLOW_IGNORE_ENTRIES: &[&str] = &[
     "board-data.js",
     "security/",
     "reviews/",
+    "HANDOFF.md",
 ];
 
 /// Ensure `.workflow/.gitignore` protects private findings and generated runtime
@@ -71,8 +72,10 @@ pub fn ensure_workflow_gitignore(root: &Path) -> Result<PathBuf> {
     if !updated.is_empty() {
         updated.push_str("\n\n");
     }
-    updated.push_str(WORKFLOW_IGNORE_HEADER);
-    updated.push('\n');
+    if !existing.contains(WORKFLOW_IGNORE_HEADER) {
+        updated.push_str(WORKFLOW_IGNORE_HEADER);
+        updated.push('\n');
+    }
     for entry in missing {
         updated.push_str(entry);
         updated.push('\n');
@@ -303,7 +306,13 @@ mod tests {
         assert!(dir.path().join(".workflow/reviews").is_dir());
         let ignore_path = dir.path().join(".workflow/.gitignore");
         let first = fs::read_to_string(&ignore_path).unwrap();
-        for entry in ["index.db", "board-data.js", "security/", "reviews/"] {
+        for entry in [
+            "index.db",
+            "board-data.js",
+            "security/",
+            "reviews/",
+            "HANDOFF.md",
+        ] {
             assert!(
                 first.lines().any(|line| line.trim() == entry),
                 "missing {entry}"

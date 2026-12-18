@@ -14,7 +14,7 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite (including th
 
 ## Who Owns What
 - `assets/`: Canonical `SKILL.md` workflows, the vendored Cloudflare `security-audit` skill, hook templates, `AGENTS.md` templates, and `board.html`.
-- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator). Zero GPU/ML dependencies.
+- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator, read-only harness session adapters + handoff briefs). Zero GPU/ML dependencies.
 - `crates/indexer`: BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), and JSON-RPC 2.0 MCP stdio server.
 - `crates/cli`: Fast single binary (<5ms startup) embedding `assets/`.
 - `desktop/`: Isolated optional `anomalyco/rune` multi-project Mission Control UI (excluded from default workspace build).
@@ -27,3 +27,4 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite (including th
 4. **Incremental Only**: `reindex_incremental` hashes files with BLAKE3 and only re-embeds modified/new files while pruning deleted paths.
 5. **Workspace Isolation**: Keep `desktop/` (`anomalyco/rune`) decoupled from the core CLI so headless/SSH users always get a tiny, fast binary.
 6. **Private Findings**: Never commit or publish `.workflow/security/` or `.workflow/reviews/`; `init`/`upgrade` maintain `.workflow/.gitignore`, and `doctor` verifies it.
+7. **Local Session Digests**: `forgeflow handoff` reads installed harness stores read-only, never copies transcripts into tracked files, and writes only the gitignored `.workflow/HANDOFF.md`.

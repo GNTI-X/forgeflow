@@ -8,6 +8,7 @@
 .workflow/board-data.js
 .workflow/security/
 .workflow/reviews/
+.workflow/HANDOFF.md
 node_modules/
 npm/bin/forgeflow
 npm/bin/forgeflow.exe
