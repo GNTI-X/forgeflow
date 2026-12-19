@@ -104,7 +104,7 @@ Nothing is committed or pushed, application code is not modified, and user-autho
 # Linux / macOS install script
 curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh
 
-# Or via npx when published to npmjs (downloads the prebuilt native binary)
+# Or via npx (downloads the prebuilt native binary)
 npx @gnti-x/forgeflow init
 
 # Pin a version or install directory with the shell installer
@@ -525,9 +525,9 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 - **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.0` or `v0.1.0`) and verify the `SHA256SUMS` entry when present.
 - **npm launcher**: `@gnti-x/forgeflow` downloads the matching release binary and caches it under `~/.cache/forgeflow/v<version>/`.
   - **GitHub Packages** (automatic on every release): `npm install -g @gnti-x/forgeflow --registry=https://npm.pkg.github.com` (with a `read:packages` token, or `GITHUB_TOKEN` in Actions).
-  - **npmjs** (automatic when the `NPM_TOKEN` repository secret is configured): `npx @gnti-x/forgeflow init`.
-- **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump both and refresh `Cargo.lock`.
-- **Release process**: see [docs/RELEASING.md](docs/RELEASING.md). GitHub Packages publishing uses the workflow's `GITHUB_TOKEN`; npmjs publishing runs automatically when `NPM_TOKEN` is configured and skips safely otherwise.
+  - **npmjs** (automatic via npm trusted publishing / OIDC): `npx @gnti-x/forgeflow init`.
+- **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `desktop/Cargo.toml`, `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump all three and refresh both lockfiles.
+- **Release process**: see [docs/RELEASING.md](docs/RELEASING.md). GitHub Packages publishing uses the workflow's `GITHUB_TOKEN`; npmjs publishing uses npm trusted publishing (OIDC) from the `release.yml` workflow, with no stored npm token.
 
 Verify a download manually:
 

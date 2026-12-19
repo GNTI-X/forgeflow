@@ -7,7 +7,7 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
 1. **Ensure `main` is green** (CI: fmt, clippy, tests, version/packaging), then run the pre-release security gate:
    - Run `/security-audit` in full-audit mode; fix or explicitly accept every confirmed finding before tagging.
    - Keep the report, findings, and baseline under `.workflow/security/` (gitignored). Never attach audit artifacts to the release or paste them into public release notes.
-2. **Bump the version** (updates `Cargo.toml`, `npm/package.json`, and `Cargo.lock`):
+2. **Bump the version** (updates `Cargo.toml`, `desktop/Cargo.toml`, `npm/package.json`, and both lockfiles):
    ```bash
    sh scripts/bump-version.sh 0.2.0
    ```
@@ -49,27 +49,28 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
       ```bash
       gh workflow run publish-github-package.yml -R GNTI-X/forgeflow -f tag=v0.1.0
       ```
-11. **npmjs package** (automatic when `NPM_TOKEN` is configured):
-    - The `npm` job publishes `@gnti-x/forgeflow` from `npm/` with `--access public --provenance`.
-    - If `NPM_TOKEN` is not configured, the job exits with a notice and you can publish manually:
+11. **npmjs package** (automatic via trusted publishing):
+    - The `npm` job publishes `@gnti-x/forgeflow` from `npm/` with `--access public --provenance` using npm trusted publishing (GitHub Actions OIDC via `id-token: write`); no `NPM_TOKEN` secret or stored token is needed.
+    - npmjs.com must have a Trusted Publisher connection for `GNTI-X/forgeflow`, workflow `release.yml`, with **Allow npm publish** enabled.
+    - The job skips safely if that version already exists on npm.
+    - If trusted publishing fails, publish manually from a machine with 2FA:
       ```bash
       cd npm
       npm publish --access public
       ```
-    - The job skips safely if that version already exists on npm.
-    - Alternatively, after the first manual publish, configure npm trusted publishing for `GNTI-X/forgeflow` and `.github/workflows/release.yml`; OIDC (`id-token: write`) is already granted to the job.
+      Or stage with `npm stage publish`, then approve on npmjs.com or with `npm stage approve <stage-id>`.
 
 ## Version rules
 
 - Project version source of truth: `[workspace.package].version` in `Cargo.toml`.
-- npm mirror: `npm/package.json` must match exactly; `scripts/check-versions.sh` enforces this and the tag match.
+- Mirrors: `desktop/Cargo.toml` and `npm/package.json` must match exactly; `scripts/check-versions.sh` enforces this and the tag match.
 - Pre-release tags contain a hyphen (e.g. `v0.2.0-rc.1`) and are published as GitHub pre-releases (`prerelease: true`). npm publishes them under the same version string; use `npm publish --tag next` manually if you want a dist-tag.
 - Never re-tag or reuse a published version; cut a new patch/pre-release instead.
 
 ## Required secrets / permissions
 
-- `GITHUB_TOKEN` (automatic): `contents: write` for the Release, `packages: write` for GitHub Packages, and `id-token: write` for npm provenance.
-- `NPM_TOKEN` (optional repository secret): npm automation/granular token with publish rights for `@gnti-x/forgeflow`. Without it, GitHub Releases and the GitHub Package still publish and npmjs publishing is skipped.
+- `GITHUB_TOKEN` (automatic): `contents: write` for the Release, `packages: write` for GitHub Packages, and `id-token: write` for npm trusted publishing and provenance.
+- npm trusted publisher (configured on npmjs.com, not stored in the repository): links `@gnti-x/forgeflow` to the `GNTI-X/forgeflow` GitHub Actions workflow `release.yml`.
 
 ## Release targets
 

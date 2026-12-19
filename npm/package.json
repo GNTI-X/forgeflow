@@ -1,6 +1,6 @@
 {
   "name": "@gnti-x/forgeflow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board & EmbeddingGemma 2 context indexer (native Rust binary).",
   "license": "Apache-2.0",
   "author": "ForgeFlow Contributors",
@@ -13,7 +13,7 @@
     "url": "https://github.com/GNTI-X/forgeflow/issues"
   },
   "bin": {
-    "forgeflow": "./bin/forgeflow.js"
+    "forgeflow": "bin/forgeflow.js"
   },
   "files": [
     "bin/forgeflow.js",

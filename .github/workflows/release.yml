@@ -145,17 +145,13 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
       - name: Verify version consistency
         run: sh scripts/check-versions.sh "${GITHUB_REF_NAME}"
       - name: Publish @gnti-x/forgeflow
         working-directory: npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::notice::NPM_TOKEN secret is not configured; skipping npm publish."
-            exit 0
-          fi
+          # Authenticates via npm trusted publishing (GitHub Actions OIDC).
           NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
           if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then

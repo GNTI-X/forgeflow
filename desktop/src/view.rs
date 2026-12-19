@@ -234,7 +234,11 @@ fn sidebar_footer(p: &Palette) -> El {
                 .child(ui::kbd(p, "R"))
                 .child(text("Refresh").font(fs(9.5, 600.0)).color(p.faint)),
         )
-        .child(text("v0.1.0").font(fs(9.5, 600.0).mono()).color(p.faint))
+        .child(
+            text(concat!("v", env!("CARGO_PKG_VERSION")))
+                .font(fs(9.5, 600.0).mono())
+                .color(p.faint),
+        )
 }
 
 fn topbar(s: &AppState, p: &Palette) -> El {
