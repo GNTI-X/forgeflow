@@ -1067,6 +1067,98 @@ fn query_param(query: &str, key: &str) -> Option<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn resolve_board_project(
+    default_root: &Path,
+    default_cfg: &ProjectConfig,
+    query: &str,
+) -> Result<(std::path::PathBuf, ProjectConfig)> {
+    let Some(requested) = query_param(query, "project")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok((default_root.to_path_buf(), default_cfg.clone()));
+    };
+
+    let default_canon =
+        fs::canonicalize(default_root).unwrap_or_else(|_| default_root.to_path_buf());
+    if requested == default_cfg.project_name || requested == default_canon.to_string_lossy() {
+        return Ok((default_root.to_path_buf(), default_cfg.clone()));
+    }
+
+    let reg = forgeflow_core::registry::ProjectRegistry::load().unwrap_or_default();
+    let matched = reg
+        .projects
+        .iter()
+        .find(|p| p.path.to_string_lossy() == requested && p.path.is_dir())
+        .or_else(|| {
+            reg.projects
+                .iter()
+                .find(|p| p.name == requested && p.path.is_dir())
+        });
+
+    match matched {
+        Some(entry) => {
+            let cfg = ProjectConfig::load(&entry.path)?;
+            Ok((entry.path.clone(), cfg))
+        }
+        None => anyhow::bail!("Unknown registered project: {requested}"),
+    }
+}
+
+fn board_projects_payload(
+    default_root: &Path,
+    default_cfg: &ProjectConfig,
+) -> Vec<serde_json::Value> {
+    let reg = forgeflow_core::registry::ProjectRegistry::load().unwrap_or_default();
+    let default_canon =
+        fs::canonicalize(default_root).unwrap_or_else(|_| default_root.to_path_buf());
+    let mut entries: Vec<(String, std::path::PathBuf, String, usize, usize)> = reg
+        .projects
+        .into_iter()
+        .filter(|p| p.path.is_dir())
+        .map(|p| (p.name, p.path, p.depth, p.active_items, p.shipped_items))
+        .collect();
+
+    if !entries.iter().any(|(_, p, _, _, _)| p == &default_canon) {
+        entries.insert(
+            0,
+            (
+                default_cfg.project_name.clone(),
+                default_canon,
+                default_cfg.depth.as_str().to_string(),
+                0,
+                0,
+            ),
+        );
+    }
+
+    let mut name_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    for (name, _, _, _, _) in &entries {
+        *name_counts.entry(name.clone()).or_insert(0) += 1;
+    }
+
+    entries
+        .into_iter()
+        .map(|(name, path, depth, active_items, shipped_items)| {
+            let key = if name_counts.get(&name).copied().unwrap_or(0) > 1 {
+                path.to_string_lossy().to_string()
+            } else {
+                name.clone()
+            };
+            json!({
+                "key": key,
+                "name": name,
+                "path": path.to_string_lossy(),
+                "depth": depth,
+                "active_items": active_items,
+                "shipped_items": shipped_items,
+            })
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn board_response(
     root: &Path,
     cfg: &ProjectConfig,
@@ -1078,8 +1170,17 @@ fn board_response(
     content_type: &str,
 ) -> (u16, String, &'static str) {
     let out: Result<(u16, String, &'static str)> = (|| match (method, path) {
+        ("GET" | "HEAD", "/api/projects") => {
+            let projects = board_projects_payload(root, cfg);
+            Ok((
+                200,
+                serde_json::to_string(&projects)?,
+                "application/json; charset=utf-8",
+            ))
+        }
         ("GET" | "HEAD", "/api/state") => {
-            let state = build_board_state(root, cfg)?;
+            let (target_root, target_cfg) = resolve_board_project(root, cfg, query)?;
+            let state = build_board_state(&target_root, &target_cfg)?;
             Ok((
                 200,
                 serde_json::to_string(&state)?,
@@ -1087,9 +1188,10 @@ fn board_response(
             ))
         }
         ("GET" | "HEAD", "/api/context") => {
+            let (target_root, _) = resolve_board_project(root, cfg, query)?;
             let target = query_param(query, "path")
                 .ok_or_else(|| anyhow::anyhow!("Missing ?path= query parameter"))?;
-            let file = read_context_file(root, &target)?;
+            let file = read_context_file(&target_root, &target)?;
             Ok((
                 200,
                 serde_json::to_string(&file)?,
@@ -1097,11 +1199,12 @@ fn board_response(
             ))
         }
         ("GET" | "HEAD", "/api/comments") => {
+            let (target_root, _) = resolve_board_project(root, cfg, query)?;
             let status = query_param(query, "status");
             let file = query_param(query, "file");
             let limit = query_param(query, "limit").and_then(|v| v.parse::<usize>().ok());
             let comments = list_comments(
-                root,
+                &target_root,
                 status.as_deref(),
                 file.as_deref(),
                 limit.map(|n| n.clamp(1, 500)),
@@ -1113,6 +1216,7 @@ fn board_response(
             ))
         }
         ("POST", "/api/comments") => {
+            let (target_root, target_cfg) = resolve_board_project(root, cfg, query)?;
             if !content_type
                 .to_ascii_lowercase()
                 .starts_with("application/json")
@@ -1135,21 +1239,21 @@ fn board_response(
             let get = |key: &str| payload.get(key).and_then(|v| v.as_str()).unwrap_or("");
             let comment = match action {
                 "add" => add_comment(
-                    root,
+                    &target_root,
                     get("file"),
                     get("quote"),
                     get("body"),
                     payload.get("author").and_then(|v| v.as_str()),
                 )?,
                 "reply" => reply_to_comment(
-                    root,
+                    &target_root,
                     get("id"),
                     get("body"),
                     payload.get("author").and_then(|v| v.as_str()),
                     payload.get("resolve").and_then(|v| v.as_bool()),
                 )?,
                 "resolve" => set_comment_status(
-                    root,
+                    &target_root,
                     get("id"),
                     payload
                         .get("status")
@@ -1158,8 +1262,8 @@ fn board_response(
                 )?,
                 other => anyhow::bail!("Unknown comment action: {other}"),
             };
-            let _ = write_static_board(root, cfg);
-            let state = build_board_state(root, cfg)?;
+            let _ = write_static_board(&target_root, &target_cfg);
+            let state = build_board_state(&target_root, &target_cfg)?;
             let body = serde_json::to_string(&json!({
                 "comment": comment,
                 "state": state,
@@ -1167,7 +1271,8 @@ fn board_response(
             Ok((200, body, "application/json; charset=utf-8"))
         }
         ("GET" | "HEAD", "/board-data.js") => {
-            let state = build_board_state(root, cfg)?;
+            let (target_root, target_cfg) = resolve_board_project(root, cfg, query)?;
+            let state = build_board_state(&target_root, &target_cfg)?;
             Ok((
                 200,
                 format!(
