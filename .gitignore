@@ -9,6 +9,7 @@
 .workflow/security/
 .workflow/reviews/
 .workflow/HANDOFF.md
+.workflow/comments.json
 node_modules/
 npm/bin/forgeflow
 npm/bin/forgeflow.exe

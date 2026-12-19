@@ -1,0 +1,8 @@
+# ForgeFlow local runtime state and private findings — never commit
+index.db
+index.db-*
+board-data.js
+comments.json
+security/
+reviews/
+HANDOFF.md

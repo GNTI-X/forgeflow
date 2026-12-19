@@ -1,0 +1,20 @@
+{
+  "project_name": "forgeflow",
+  "depth": "beta",
+  "workflow_dir": ".workflow",
+  "agents_md_budget": 170,
+  "active_md_max_lines": 120,
+  "indexer_mode": "disabled",
+  "embedding_dim": 256,
+  "installed_agents": [
+    "universal",
+    "claude-code",
+    "opencode",
+    "antigravity",
+    "cursor",
+    "codex",
+    "gemini-cli",
+    "windsurf"
+  ],
+  "brownfield": true
+}
