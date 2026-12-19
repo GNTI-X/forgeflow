@@ -131,7 +131,7 @@ cargo install --path crates/cli
 cargo install --path crates/cli --features onnx
 ```
 
-Installers verify the release's `SHA256SUMS` entry before installing. The default CLI asset is `forgeflow-<target>`, the ONNX build is `forgeflow-onnx-<target>`, and the desktop app is `forgeflow-desktop-<target>` (`.exe` on Windows).
+Installers verify the release's `SHA256SUMS` entry before installing. The default CLI asset is `forgeflow-<target>`, the ONNX build is `forgeflow-onnx-<target>`, and the desktop app is `forgeflow-desktop-<target>` (`.exe` on Windows). On Windows the ONNX build also needs `DirectML.dll`: installers, npx, and `forgeflow update` download the companion `forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll` asset, verify its `SHA256SUMS` entry, and place it beside `forgeflow.exe`.
 
 ### Initialize a project
 
@@ -337,7 +337,7 @@ The bundled skill is Cloudflare's MIT-licensed [`security-audit`](https://github
 ForgeFlow checks GitHub Releases for a newer version at most once every 24 hours (cached in `~/.cache/forgeflow/update-check.json`, with a short failure retry window). It **never updates silently**: when a newer release exists, the notice tells the coding agent to inform the user and ask before updating.
 
 - **Where notices appear**: `forgeflow status --compact` (used by the Claude Code `SessionStart` hook), `forgeflow doctor`, MCP `initialize` instructions, and the MCP `project_status` result (`update.available`, `update.latest_version`, `update.release_url`, `update.notice`). The managed block in `AGENTS.md` states the same rule: ask the user first, never update without approval.
-- **Updating**: after the user approves, `forgeflow update` downloads the matching release asset (the ONNX asset when the running binary was built with the `onnx` feature, otherwise the default CLI), verifies its `SHA256SUMS` entry, and atomically replaces the installed binary; then run `forgeflow upgrade` to refresh embedded skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, and `board.html`.
+- **Updating**: after the user approves, `forgeflow update` downloads the matching release asset (the ONNX asset when the running binary was built with the `onnx` feature, otherwise the default CLI), verifies its `SHA256SUMS` entry, and atomically replaces the installed binary (on Windows ONNX builds it also verifies and installs the companion `DirectML.dll` beside the executable); then run `forgeflow upgrade` to refresh embedded skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, and `board.html`.
 - **Checking manually**: `forgeflow update --check [--json]` reports whether a newer release exists without installing it. `forgeflow update --force` reinstalls the latest release (same version) without ever downgrading to an older cached version.
 - **Opting out / custom feeds**: set `FORGEFLOW_DISABLE_UPDATE_CHECK=1` to skip automatic checks, and `FORGEFLOW_UPDATE_FEED` to point at another GitHub Releases API, npm registry `latest`, or plain-version feed.
 
@@ -419,7 +419,7 @@ forgeflow handoff --json                            # structured output for tool
 - **Incremental only**: files are hashed with BLAKE3; modified/new files are re-embedded, deleted paths pruned, unchanged files skipped.
 - **What gets indexed**: `.workflow/`, `AGENTS.md`, `docs/`, `design.md` — small, high-signal project context, not source code.
 
-> Note: the default prebuilt release binary uses the hash + FTS5 fallback. The release also ships `forgeflow-onnx-<target>` (Linux x86_64/ARM64, macOS ARM64, Windows x64; no Intel macOS build from upstream `ort-sys`) with EmbeddingGemma 2 ONNX Runtime statically linked in — install it with `install.sh --onnx` / `install.ps1 -Onnx` (or `FORGEFLOW_ONNX=1`), `FORGEFLOW_ONNX=1 npx @gnti-x/forgeflow ...`, or `cargo install --path crates/cli --features onnx`. Check model readiness with `forgeflow doctor`.
+> Note: the default prebuilt release binary uses the hash + FTS5 fallback. The release also ships `forgeflow-onnx-<target>` (Linux x86_64/ARM64, macOS ARM64, Windows x64; no Intel macOS build from upstream `ort-sys`) with EmbeddingGemma 2 ONNX Runtime statically linked in — install it with `install.sh --onnx` / `install.ps1 -Onnx` (or `FORGEFLOW_ONNX=1`), `FORGEFLOW_ONNX=1 npx @gnti-x/forgeflow ...`, or `cargo install --path crates/cli --features onnx`. On Windows the DirectML build loads `DirectML.dll` at runtime, so `install.ps1`, npx, and `forgeflow update` also fetch and verify the companion `forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll` asset next to `forgeflow.exe`. Check model readiness with `forgeflow doctor`.
 
 ---
 
@@ -545,7 +545,7 @@ cargo run -- --item F-004
 | `forgeflow onboard [--json] [--check]` | Read-only codebase recon (manifests, scripts, languages, tests, CI, configs, env key names, docs, git) + five-file onboarding readiness; `--check` exits non-zero until complete |
 | `forgeflow doctor` | Check managed block, onboarding readiness, line budgets, private ignores, MCP config wiring, indexer state, and update availability |
 | `forgeflow upgrade` | Idempotently refresh skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, board (does not replace the binary) |
-| `forgeflow update [--check] [--force] [--json]` | Ask-before-update binary updater: checks for a newer release and, with user approval, downloads the matching asset, verifies `SHA256SUMS`, and replaces the running binary. `--check` only reports; `--force` reinstalls the latest |
+| `forgeflow update [--check] [--force] [--json]` | Ask-before-update binary updater: checks for a newer release and, with user approval, downloads the matching asset, verifies `SHA256SUMS`, and replaces the running binary (plus `DirectML.dll` for Windows ONNX builds). `--check` only reports; `--force` reinstalls the latest |
 | `forgeflow feedback --kind feature\|bug --title T (--body B \| --body-file F) [--print-url] [--open] [--submit] [--json]` | Validate and sanitize an upstream issue draft matching the GitHub issue form, build a prefilled form URL, open it in the browser, or submit after explicit user approval with `gh` |
 | `forgeflow track add <title>` | Create item + spec plan (`--phase`, `--agent`, `--notes`, `--with-plan`) |
 | `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
@@ -583,9 +583,9 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 
 ## Releases, packages & verification
 
-- **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): default CLI (`forgeflow-<target>`) for Linux x86_64/ARM64, macOS ARM64/x86_64, and Windows x86_64; ONNX-enabled CLI (`forgeflow-onnx-<target>`) for Linux x86_64/ARM64, macOS ARM64, and Windows x86_64 (upstream `ort-sys` has no Intel macOS ONNX Runtime build); and desktop Mission Control (`forgeflow-desktop-<target>`) for Linux x86_64, macOS ARM64/x86_64, and Windows x86_64 — plus `SHA256SUMS` and auto-generated release notes. The embedded ONNX Runtime is statically linked into each `forgeflow-onnx-*` binary.
-- **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.2` or `v0.1.2`), `--onnx`/`-Onnx` (or `FORGEFLOW_ONNX=1`), and `--desktop`/`-Desktop` (or `FORGEFLOW_DESKTOP=1`), and verify the `SHA256SUMS` entry before installing.
-- **npm launchers**: `@gnti-x/forgeflow` downloads the matching release binary (verifying `SHA256SUMS`) and caches it under `~/.cache/forgeflow/v<version>/`; set `FORGEFLOW_ONNX=1` to run the ONNX asset. The package also exposes the `forgeflow-desktop` bin for the desktop app.
+- **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): default CLI (`forgeflow-<target>`) for Linux x86_64/ARM64, macOS ARM64/x86_64, and Windows x86_64; ONNX-enabled CLI (`forgeflow-onnx-<target>`) for Linux x86_64/ARM64, macOS ARM64, and Windows x86_64 (upstream `ort-sys` has no Intel macOS ONNX Runtime build), plus the Windows DirectML runtime (`forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll`, installed as `DirectML.dll`); and desktop Mission Control (`forgeflow-desktop-<target>`) for Linux x86_64, macOS ARM64/x86_64, and Windows x86_64 — plus `SHA256SUMS` and auto-generated release notes. The embedded ONNX Runtime is statically linked into each `forgeflow-onnx-*` binary.
+- **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.2` or `v0.1.2`), `--onnx`/`-Onnx` (or `FORGEFLOW_ONNX=1`), and `--desktop`/`-Desktop` (or `FORGEFLOW_DESKTOP=1`), and verify the `SHA256SUMS` entry before installing. On Windows `-Onnx` also installs the verified `DirectML.dll` beside `forgeflow.exe`.
+- **npm launchers**: `@gnti-x/forgeflow` downloads the matching release binary (verifying `SHA256SUMS`) and caches it under `~/.cache/forgeflow/v<version>/`; set `FORGEFLOW_ONNX=1` to run the ONNX asset (on Windows the launcher also caches the verified `DirectML.dll` beside it). The package also exposes the `forgeflow-desktop` bin for the desktop app.
   - **GitHub Packages** (automatic on every release): `npm install -g @gnti-x/forgeflow --registry=https://npm.pkg.github.com` (with a `read:packages` token, or `GITHUB_TOKEN` in Actions).
   - **npmjs** (automatic via npm trusted publishing / OIDC): `npx @gnti-x/forgeflow init`.
 - **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `desktop/Cargo.toml`, `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump all three and refresh both lockfiles.

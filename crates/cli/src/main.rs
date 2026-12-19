@@ -25,8 +25,8 @@ use forgeflow_core::tracker::{
     next_feature_id, sync_active_md, TrackerEvent, WORKFLOW_IGNORE_ENTRIES,
 };
 use forgeflow_core::update::{
-    check_for_update, check_for_update_force, cli_asset_name, release_asset_url,
-    release_checksums_url, update_notice, UpdateInfo,
+    check_for_update, check_for_update_force, cli_asset_name, onnx_companion_runtime,
+    release_asset_url, release_checksums_url, update_notice, UpdateInfo,
 };
 use forgeflow_indexer::embedder::build_embedder;
 use forgeflow_indexer::mcp::run_mcp_stdio;
@@ -1719,32 +1719,40 @@ fn cmd_update(_root: &Path, check_only: bool, force: bool, json: bool) -> Result
         )
     })?;
     let version = info.latest_version.clone();
+    let companion = if onnx { onnx_companion_runtime() } else { None };
     if !json {
         println!("Downloading ForgeFlow v{version} ({asset}) from GitHub Releases...");
     } else {
         eprintln!("Downloading ForgeFlow v{version} ({asset}) from GitHub Releases...");
     }
-    let installed = download_and_replace_release(&version, &asset)?;
+    let installed = download_and_replace_release(&version, &asset, companion.as_ref())?;
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&json!({
-                "updated": true,
-                "previous_version": info.current_version,
-                "version": version,
-                "asset": asset,
-                "path": installed.display().to_string(),
-                "release_url": info.release_url,
-            }))?
-        );
+        let mut payload = json!({
+            "updated": true,
+            "previous_version": info.current_version,
+            "version": version,
+            "asset": asset,
+            "path": installed.binary.display().to_string(),
+            "release_url": info.release_url,
+        });
+        if let Some(runtime_dll) = &installed.runtime_dll {
+            payload["runtime_dll"] = json!(runtime_dll.display().to_string());
+        }
+        println!("{}", serde_json::to_string_pretty(&payload)?);
     } else {
         println!(
             "{} Updated forgeflow v{} → v{} at {}",
             "✓".green().bold(),
             info.current_version,
             version,
-            installed.display()
+            installed.binary.display()
         );
+        if let Some(runtime_dll) = &installed.runtime_dll {
+            println!(
+                "  Installed the DirectML runtime next to it at {}",
+                runtime_dll.display()
+            );
+        }
         println!("  Run `forgeflow upgrade` in your project to refresh embedded skills, hooks, and board.html.");
     }
     Ok(())
@@ -1837,7 +1845,32 @@ fn sha256_file(path: &Path) -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn download_and_replace_release(version: &str, asset: &str) -> Result<PathBuf> {
+fn verify_release_asset(path: &Path, sums: &str, asset: &str, version: &str) -> Result<()> {
+    let expected = parse_checksum_entry(sums, asset).ok_or_else(|| {
+        anyhow::anyhow!("Release v{version} has no SHA256SUMS entry for {asset}; aborting update.")
+    })?;
+    let actual = sha256_file(path)?;
+    if actual != expected {
+        anyhow::bail!(
+            "Checksum mismatch for {asset}: expected {expected}, got {actual}. The update was not installed."
+        );
+    }
+    Ok(())
+}
+
+struct InstalledRelease {
+    binary: PathBuf,
+    runtime_dll: Option<PathBuf>,
+}
+
+/// Download and verify the release binary (plus the companion DirectML
+/// runtime DLL on Windows ONNX builds), then install them beside the running
+/// executable. `companion` is `(download asset name, installed file name)`.
+fn download_and_replace_release(
+    version: &str,
+    asset: &str,
+    companion: Option<&(String, &'static str)>,
+) -> Result<InstalledRelease> {
     let exe = env::current_exe().context("Unable to resolve the running forgeflow binary path")?;
     let dir = exe
         .parent()
@@ -1862,6 +1895,8 @@ fn download_and_replace_release(version: &str, asset: &str) -> Result<PathBuf> {
             )
         })?;
 
+    let mut dll_tmp: Option<PathBuf> = None;
+    let mut dll_dest: Option<PathBuf> = None;
     let result = (|| -> Result<()> {
         let asset_url = release_asset_url(version, asset);
         curl_download(&asset_url, &tmp)?;
@@ -1870,16 +1905,25 @@ fn download_and_replace_release(version: &str, asset: &str) -> Result<PathBuf> {
         let sums = curl_text(&sums_url).with_context(|| {
             format!("Unable to fetch {sums_url}; refusing to install an unverified binary")
         })?;
-        let expected = parse_checksum_entry(&sums, asset).ok_or_else(|| {
-            anyhow::anyhow!(
-                "Release v{version} has no SHA256SUMS entry for {asset}; aborting update."
-            )
-        })?;
-        let actual = sha256_file(&tmp)?;
-        if actual != expected {
-            anyhow::bail!(
-                "Checksum mismatch for {asset}: expected {expected}, got {actual}. The update was not installed."
-            );
+        verify_release_asset(&tmp, &sums, asset, version)?;
+
+        if let Some((dll_asset, dll_file)) = companion {
+            let dest = dir.join(dll_file);
+            let tmp_path = dir.join(format!(".{dll_file}.{}.download", std::process::id()));
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_path)
+                .map_err(|err| {
+                    anyhow::anyhow!(
+                        "Cannot create the DirectML runtime download next to {}: {err}",
+                        exe.display()
+                    )
+                })?;
+            dll_tmp = Some(tmp_path.clone());
+            curl_download(&release_asset_url(version, dll_asset), &tmp_path)?;
+            verify_release_asset(&tmp_path, &sums, dll_asset, version)?;
+            dll_dest = Some(dest);
         }
 
         #[cfg(unix)]
@@ -1901,19 +1945,70 @@ fn download_and_replace_release(version: &str, asset: &str) -> Result<PathBuf> {
                     exe.display()
                 )
             })?;
+
+            // Install the DirectML DLL before the new binary. A loaded DLL can
+            // be renamed aside (Windows shares mapped DLLs for delete/rename)
+            // but not overwritten in place, so move any existing copy first.
+            let mut dll_backup: Option<PathBuf> = None;
+            let mut dll_placed = false;
+            let companion_result = (|| -> Result<()> {
+                if let (Some(src), Some(dest)) = (&dll_tmp, &dll_dest) {
+                    if dest.exists() {
+                        let bak = dir.join("DirectML.dll.old");
+                        let _ = fs::remove_file(&bak);
+                        fs::rename(dest, &bak).with_context(|| {
+                            format!(
+                                "Unable to move existing {} aside; close other programs using it and retry",
+                                dest.display()
+                            )
+                        })?;
+                        dll_backup = Some(bak);
+                    }
+                    fs::rename(src, dest)
+                        .with_context(|| format!("Unable to install {}", dest.display()))?;
+                    dll_placed = true;
+                }
+                Ok(())
+            })();
+            if let Err(err) = companion_result {
+                let _ = fs::rename(&backup, &exe);
+                if let (Some(bak), Some(dest)) = (&dll_backup, &dll_dest) {
+                    let _ = fs::rename(bak, dest);
+                }
+                return Err(err);
+            }
+
             if let Err(err) = fs::rename(&tmp, &exe) {
                 let _ = fs::rename(&backup, &exe);
+                if let Some(dest) = &dll_dest {
+                    if dll_placed {
+                        let _ = fs::remove_file(dest);
+                    }
+                    if let Some(bak) = &dll_backup {
+                        let _ = fs::rename(bak, dest);
+                    }
+                }
                 return Err(err).with_context(|| format!("Unable to replace {}", exe.display()));
             }
             let _ = fs::remove_file(&backup);
+            if let Some(bak) = &dll_backup {
+                // Still mapped by this process; Windows removes it after exit or the next update.
+                let _ = fs::remove_file(bak);
+            }
         }
         Ok(())
     })();
 
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
+        if let Some(path) = &dll_tmp {
+            let _ = fs::remove_file(path);
+        }
     }
-    result.map(|()| exe)
+    result.map(|()| InstalledRelease {
+        binary: exe,
+        runtime_dll: dll_dest,
+    })
 }
 
 fn cmd_index(root: &Path, quiet: bool) -> Result<()> {
@@ -2598,10 +2693,16 @@ mod tests {
             "short  forgeflow-onnx-x86_64-unknown-linux-gnu\n",
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb *forgeflow-onnx-x86_64-unknown-linux-gnu\n",
             "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  forgeflow-desktop-x86_64-unknown-linux-gnu\n",
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd  forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll\n",
         );
         assert_eq!(
             parse_checksum_entry(sums, "forgeflow-onnx-x86_64-unknown-linux-gnu").as_deref(),
             Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        );
+        assert_eq!(
+            parse_checksum_entry(sums, "forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll")
+                .as_deref(),
+            Some("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd")
         );
         assert_eq!(
             parse_checksum_entry("short x\n", "forgeflow-x86_64-unknown-linux-gnu"),
@@ -2649,5 +2750,26 @@ mod tests {
             sha256_file(&path).unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn verify_release_asset_requires_matching_sha256_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("asset");
+        fs::write(&path, b"abc").unwrap();
+        let asset = "forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll";
+        let good = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll\n";
+        assert!(verify_release_asset(&path, good, asset, "0.1.2").is_ok());
+
+        let wrong = "0000000000000000000000000000000000000000000000000000000000000000  forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll\n";
+        let mismatch = verify_release_asset(&path, wrong, asset, "0.1.2")
+            .unwrap_err()
+            .to_string();
+        assert!(mismatch.contains("Checksum mismatch"), "{mismatch}");
+
+        let missing = verify_release_asset(&path, good, "missing-asset", "0.1.2")
+            .unwrap_err()
+            .to_string();
+        assert!(missing.contains("no SHA256SUMS entry"), "{missing}");
     }
 }

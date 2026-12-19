@@ -26,9 +26,9 @@ Installing globally (`npm install -g @gnti-x/forgeflow`) exposes both `forgeflow
 | Linux arm64 | `forgeflow-aarch64-unknown-linux-gnu` | `forgeflow-onnx-aarch64-unknown-linux-gnu` | — (build from source) |
 | macOS arm64 | `forgeflow-aarch64-apple-darwin` | `forgeflow-onnx-aarch64-apple-darwin` | `forgeflow-desktop-aarch64-apple-darwin` |
 | macOS x64 | `forgeflow-x86_64-apple-darwin` | — (no upstream ONNX build) | `forgeflow-desktop-x86_64-apple-darwin` |
-| Windows x64 | `forgeflow-x86_64-pc-windows-msvc.exe` | `forgeflow-onnx-x86_64-pc-windows-msvc.exe` | `forgeflow-desktop-x86_64-pc-windows-msvc.exe` |
+| Windows x64 | `forgeflow-x86_64-pc-windows-msvc.exe` | `forgeflow-onnx-x86_64-pc-windows-msvc.exe` (+ `DirectML.dll` from `forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll`) | `forgeflow-desktop-x86_64-pc-windows-msvc.exe` |
 
-Binaries are cached under `~/.cache/forgeflow/v<version>/` (CLI) and `~/.cache/forgeflow/desktop-v<version>/` (desktop). Set `FORGEFLOW_ONNX=1` (or `FORGEFLOW_VARIANT=onnx`) to select the ONNX CLI asset, and `FORGEFLOW_REPO` to download from a fork. If `SHA256SUMS` is missing or the hash does not match, the launcher refuses to run the binary.
+Binaries are cached under `~/.cache/forgeflow/v<version>/` (CLI) and `~/.cache/forgeflow/desktop-v<version>/` (desktop). Set `FORGEFLOW_ONNX=1` (or `FORGEFLOW_VARIANT=onnx`) to select the ONNX CLI asset, and `FORGEFLOW_REPO` to download from a fork. On Windows the ONNX launcher also caches the verified `DirectML.dll` beside the binary. If `SHA256SUMS` is missing or the hash does not match, the launcher refuses to run the binary.
 
 ### Install from GitHub Packages
 

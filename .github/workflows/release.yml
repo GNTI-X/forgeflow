@@ -125,6 +125,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: onnx-${{ matrix.target }}
+      - name: Refresh ort-sys runtime cache (Windows)
+        if: runner.os == 'Windows'
+        run: cargo clean -p ort-sys --target ${{ matrix.target }}
       - name: Install Linux ARM64 cross toolchain
         if: matrix.cross == true
         run: |
@@ -140,6 +143,8 @@ jobs:
         run: cargo build --release --locked --package forgeflow --features onnx --target ${{ matrix.target }}
       - name: Build ONNX release binary
         if: matrix.cross != true
+        env:
+          ORT_CACHE_DIR: ${{ runner.temp }}/ort-cache
         run: cargo build --release --locked --package forgeflow --features onnx --target ${{ matrix.target }}
       - name: Resolve asset name
         id: asset
@@ -153,10 +158,27 @@ jobs:
         run: |
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ steps.asset.outputs.name }}"
+      - name: Stage DirectML runtime DLL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ORT_CACHE_DIR: ${{ runner.temp }}/ort-cache
+        run: |
+          $dll = Get-ChildItem -Path $env:ORT_CACHE_DIR -Filter DirectML.dll -Recurse -File | Select-Object -First 1
+          if (-not $dll) { throw "DirectML.dll was not found under $env:ORT_CACHE_DIR" }
+          Copy-Item $dll.FullName "dist/forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.asset.outputs.name }}
           path: dist/${{ steps.asset.outputs.name }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload DirectML runtime DLL (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll
+          path: dist/forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll
           if-no-files-found: error
           retention-days: 7
 
