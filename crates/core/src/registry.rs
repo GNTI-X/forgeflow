@@ -17,6 +17,8 @@ pub struct RegisteredProject {
     pub agents_md_budget: usize,
     pub active_items: usize,
     pub shipped_items: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub last_synced_at: DateTime<Utc>,
 }
 
@@ -62,6 +64,13 @@ impl ProjectRegistry {
             .count();
         let active = items.len().saturating_sub(shipped);
 
+        let mut reg = Self::load()?;
+        let existing_tags = reg
+            .projects
+            .iter()
+            .find(|p| p.path == canonical)
+            .map(|p| p.tags.clone())
+            .unwrap_or_default();
         let entry = RegisteredProject {
             name: cfg.project_name.clone(),
             path: canonical.clone(),
@@ -71,10 +80,10 @@ impl ProjectRegistry {
             agents_md_budget: cfg.agents_md_budget,
             active_items: active,
             shipped_items: shipped,
+            tags: existing_tags,
             last_synced_at: Utc::now(),
         };
 
-        let mut reg = Self::load()?;
         if let Some(existing) = reg.projects.iter_mut().find(|p| p.path == canonical) {
             *existing = entry.clone();
         } else {

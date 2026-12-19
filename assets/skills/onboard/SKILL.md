@@ -65,7 +65,11 @@ Read existing files first. Keep them project-specific: names, paths, commands, t
    - Missing or stub: write a complete README — title, 1–2 paragraph product description, key features, quickstart with prerequisites and verified commands, configuration/env vars, architecture/docs links, project structure, testing, contributing and license/attribution (preserve existing LICENSE/NOTICE references).
    - Existing real README: preserve its content, voice, badges, and attribution; verify commands/links/versions; fill only missing critical sections and fix clear drift. If a user-authored claim conflicts with code, flag it in your report rather than silently rewriting their narrative.
 
-6. **Tracker and index**: do not invent roadmap commitments or fake shipped items in `.workflow/tracker.jsonl`. Ensure `.workflow/scope/scope.md` matches any real existing tracker items. Run `forgeflow track sync` if state files exist and `forgeflow index` when the indexer is enabled.
+6. **Tracker, Notice Board, and index**: never invent roadmap commitments or fake shipped items. However, when `.workflow/tracker.jsonl` is empty (so the Notice Board would look blank after onboarding), **seed it from verified repository evidence**:
+   - Add real shipped milestones with `--phase done` backed by actual git tags, releases, merged PRs, or CHANGELOG entries (include the tag/PR/commit ref in `--notes`).
+   - Add real open/candidate next slices with `--phase scope` (or `--phase architect`) sourced directly from `## Candidate Next Slices` and `## Open Questions` in `.workflow/scope/scope.md`, clearly labeled as inferred/open decisions when unconfirmed.
+   - Ensure `.workflow/scope/scope.md` stays consistent with `.workflow/tracker.jsonl`.
+   - Run `forgeflow track sync` so `.workflow/ACTIVE.md`, `board-data.js`, and the global registry reflect the seeded board, and run `forgeflow index` when the indexer is enabled.
 
 ## Step 4 — Self-Review Gate (must pass before reporting)
 - [ ] `forgeflow onboard --check` exits zero with `onboarding.complete: true` and `5/5` ready; `forgeflow doctor` reports onboarding complete.
@@ -75,6 +79,7 @@ Read existing files first. Keep them project-specific: names, paths, commands, t
 - [ ] All five files are present, substantive, and project-specific; design and scope have their required sections; architecture has components, data, flows, interfaces, and tests.
 - [ ] Unanswered user questions are recorded as explicit assumptions/open questions and summarized in the final report. No secrets or env values were copied.
 - [ ] `forgeflow context list` lists the new context files (scope, architecture, design, README, AGENTS).
+- [ ] If `.workflow/tracker.jsonl` was empty, it is now seeded with verified shipped milestones (`--phase done`) and real open/candidate items (`--phase scope`/`architect`), synced via `forgeflow track sync` so the Notice Board immediately reflects where the project is and what is next.
 
 ## Step 5 — Report
 Summarize: files written/updated; the strongest inferred facts; questions asked and answers (or assumptions/open questions); verification results; and the next phase (`/scope` to plan the next slice, or `/architect` if scope already exists). For monorepos where packages have different stacks or commands, optionally add nested `AGENTS.md` files per package after the root context passes.

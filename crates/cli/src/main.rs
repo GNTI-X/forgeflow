@@ -1112,14 +1112,30 @@ fn board_projects_payload(
     let reg = forgeflow_core::registry::ProjectRegistry::load().unwrap_or_default();
     let default_canon =
         fs::canonicalize(default_root).unwrap_or_else(|_| default_root.to_path_buf());
-    let mut entries: Vec<(String, std::path::PathBuf, String, usize, usize)> = reg
+    let mut entries: Vec<(
+        String,
+        std::path::PathBuf,
+        String,
+        usize,
+        usize,
+        Vec<String>,
+    )> = reg
         .projects
         .into_iter()
         .filter(|p| p.path.is_dir())
-        .map(|p| (p.name, p.path, p.depth, p.active_items, p.shipped_items))
+        .map(|p| {
+            (
+                p.name,
+                p.path,
+                p.depth,
+                p.active_items,
+                p.shipped_items,
+                p.tags,
+            )
+        })
         .collect();
 
-    if !entries.iter().any(|(_, p, _, _, _)| p == &default_canon) {
+    if !entries.iter().any(|(_, p, _, _, _, _)| p == &default_canon) {
         entries.insert(
             0,
             (
@@ -1128,19 +1144,20 @@ fn board_projects_payload(
                 default_cfg.depth.as_str().to_string(),
                 0,
                 0,
+                Vec::new(),
             ),
         );
     }
 
     let mut name_counts: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
-    for (name, _, _, _, _) in &entries {
+    for (name, _, _, _, _, _) in &entries {
         *name_counts.entry(name.clone()).or_insert(0) += 1;
     }
 
     entries
         .into_iter()
-        .map(|(name, path, depth, active_items, shipped_items)| {
+        .map(|(name, path, depth, active_items, shipped_items, tags)| {
             let key = if name_counts.get(&name).copied().unwrap_or(0) > 1 {
                 path.to_string_lossy().to_string()
             } else {
@@ -1153,6 +1170,7 @@ fn board_projects_payload(
                 "depth": depth,
                 "active_items": active_items,
                 "shipped_items": shipped_items,
+                "tags": tags,
             })
         })
         .collect()

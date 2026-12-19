@@ -613,6 +613,18 @@ a { color: inherit; }
   border: 1px solid var(--line);
   background: linear-gradient(180deg, var(--phase-soft) 0%, rgba(21, 20, 23, 0.92) 104px), var(--surface);
   display: flex; flex-direction: column; gap: 10px;
+  max-height: clamp(420px, calc(100vh - 280px), 780px);
+  min-height: 0;
+}
+body.header-collapsed .col {
+  max-height: clamp(480px, calc(100vh - 210px), 860px);
+}
+body.cols-expanded .col {
+  max-height: none;
+}
+body.cols-expanded .col-cards {
+  overflow-y: visible;
+  padding-right: 0;
 }
 .col-head { display: flex; align-items: center; gap: 9px; padding: 4px 4px 0; }
 .col-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--phase); box-shadow: 0 0 0 4px var(--phase-soft); flex: none; }
@@ -631,7 +643,17 @@ a { color: inherit; }
 .col-add .icon { width: 14px; height: 14px; }
 .col-add:hover { background: var(--phase); color: #211205; border-color: transparent; transform: scale(1.06); }
 .col-sub { padding: 0 4px 2px; font-size: 11.5px; color: var(--faint); letter-spacing: 0.01em; }
-.col-cards { display: flex; flex-direction: column; gap: 10px; }
+.col-cards {
+  display: flex; flex-direction: column; gap: 10px;
+  min-height: 0; overflow-y: auto; padding-right: 4px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.col-cards::-webkit-scrollbar { width: 6px; }
+.col-cards::-webkit-scrollbar-track { background: transparent; }
+.col-cards::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+.col-cards::-webkit-scrollbar-thumb:hover { background: rgba(255, 154, 61, 0.45); }
 .col-empty {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
   padding: 18px 12px;
@@ -1327,10 +1349,13 @@ a { color: inherit; }
 @media (max-width: 1320px) {
   .context-layout { grid-template-columns: 208px minmax(0, 1fr) 300px; gap: 14px; }
 }
-/* ---------- Context tab compact header ---------- */
-body[data-tab="context"] .hero { display: none; }
-body[data-tab="context"] .stats { margin-top: 0; gap: 10px; }
-body[data-tab="context"] .stat {
+/* ---------- Context tab compact header & collapsible top ---------- */
+body[data-tab="context"] .hero,
+body.header-collapsed .hero { display: none; }
+body[data-tab="context"] .stats,
+body.header-collapsed .stats { margin-top: 0; gap: 10px; }
+body[data-tab="context"] .stat,
+body.header-collapsed .stat {
   min-height: 0;
   padding: 10px 14px;
   border-radius: 14px;
@@ -1339,17 +1364,60 @@ body[data-tab="context"] .stat {
   justify-content: space-between;
   gap: 10px;
 }
-body[data-tab="context"] .stat-focal::after { display: none; }
-body[data-tab="context"] .stat-head { gap: 8px; }
-body[data-tab="context"] .stat-ico { width: 26px; height: 26px; border-radius: 8px; flex: none; }
-body[data-tab="context"] .stat-ico .icon { width: 13px; height: 13px; }
-body[data-tab="context"] .stat-label { font-size: 10.5px; letter-spacing: 0.08em; }
-body[data-tab="context"] .stat-value { font-size: 20px; gap: 5px; }
-body[data-tab="context"] .stat-value.is-word { font-size: 14px; }
-body[data-tab="context"] .stat-unit { font-size: 11px; }
+body[data-tab="context"] .stat-focal::after,
+body.header-collapsed .stat-focal::after { display: none; }
+body[data-tab="context"] .stat-head,
+body.header-collapsed .stat-head { gap: 8px; }
+body[data-tab="context"] .stat-ico,
+body.header-collapsed .stat-ico { width: 26px; height: 26px; border-radius: 8px; flex: none; }
+body[data-tab="context"] .stat-ico .icon,
+body.header-collapsed .stat-ico .icon { width: 13px; height: 13px; }
+body[data-tab="context"] .stat-label,
+body.header-collapsed .stat-label { font-size: 10.5px; letter-spacing: 0.08em; }
+body[data-tab="context"] .stat-value,
+body.header-collapsed .stat-value { font-size: 20px; gap: 5px; }
+body[data-tab="context"] .stat-value.is-word,
+body.header-collapsed .stat-value.is-word { font-size: 14px; }
+body[data-tab="context"] .stat-unit,
+body.header-collapsed .stat-unit { font-size: 11px; }
 body[data-tab="context"] .stat-foot,
-body[data-tab="context"] .meter { display: none; }
-body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
+body.header-collapsed .stat-foot,
+body[data-tab="context"] .meter,
+body.header-collapsed .meter { display: none; }
+body[data-tab="context"] #view-context .section-head,
+body.header-collapsed .section-head { margin-top: 14px; }
+body[data-tab="context"] #toggle-header-btn { display: none; }
+
+.btn-header-toggle {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.btn-header-toggle:hover { background: var(--surface-3); color: var(--ink); border-color: rgba(255, 154, 61, 0.5); }
+.btn-header-toggle:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* ---------- Compact card density ---------- */
+body.cards-compact .card {
+  padding: 10px 12px;
+  gap: 5px;
+  border-radius: 13px;
+}
+body.cards-compact .card-title {
+  font-size: 13px;
+  -webkit-line-clamp: 2;
+}
+body.cards-compact .card-note { display: none; }
+body.cards-compact .card-foot { padding-top: 2px; font-size: 11px; }
+body.cards-compact .card-top { gap: 6px; }
+body.cards-compact .col-cards { gap: 7px; }
 
 /* ---------- Project switcher (multi-project server) ---------- */
 .project-switcher {
@@ -1401,6 +1469,8 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
   .comment-list { max-height: 340px; }
 }
 @media (max-width: 900px) {
+  .col { max-height: none; }
+  .col-cards { overflow-y: visible; padding-right: 0; }
   .context-layout { grid-template-columns: minmax(0, 1fr); }
   .file-rail { position: static; max-height: none; min-width: 0; }
   .context-files { flex-direction: row; overflow-x: auto; padding-bottom: 4px; min-width: 0; max-width: 100%; }
@@ -1515,6 +1585,15 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
           </label>
         </div>
         <div class="top-actions">
+          <button class="btn-header-toggle" id="toggle-colmode-btn" type="button" aria-pressed="true" title="Toggle independently scrollable columns or full-height expanded columns">
+            Expand columns
+          </button>
+          <button class="btn-header-toggle" id="toggle-density-btn" type="button" aria-pressed="true" title="Toggle compact or full cards">
+            Full cards
+          </button>
+          <button class="btn-header-toggle" id="toggle-header-btn" type="button" aria-expanded="true" title="Minimize or expand workspace summary">
+            Minimize top
+          </button>
           <span class="live-pill" id="live-pill" data-mode="snapshot" title="Static snapshot — reload after forgeflow track sync">
             <span class="live-dot" aria-hidden="true"></span><span id="live-text">Snapshot</span>
           </span>
@@ -2400,6 +2479,11 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
     boardEl.hidden = false;
     var phaseFiltered = ui.phase !== "all";
     var visible = phaseFiltered ? phases.filter(function (p) { return p.key === ui.phase; }) : phases;
+    var savedScroll = {};
+    boardEl.querySelectorAll(".col[data-phase]").forEach(function (col) {
+      var list = col.querySelector(".col-cards");
+      if (list) savedScroll[col.getAttribute("data-phase")] = list.scrollTop;
+    });
     boardEl.classList.toggle("is-filtered", phaseFiltered);
     boardEl.style.setProperty("--cols", String(visible.length));
     boardEl.innerHTML = visible.map(function (p) {
@@ -2420,6 +2504,11 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
         '<div class="col-sub">' + esc(p.sub) + "</div>" +
         '<div class="col-cards">' + cards + empty + "</div>" + more + "</div>";
     }).join("");
+    boardEl.querySelectorAll(".col[data-phase]").forEach(function (col) {
+      var key = col.getAttribute("data-phase");
+      var list = col.querySelector(".col-cards");
+      if (list && savedScroll[key]) list.scrollTop = savedScroll[key];
+    });
     $("board-sub").textContent = filtering
       ? "Showing " + filtered.length + " of " + total + (total === 1 ? " task" : " tasks") + " · newest first"
       : total + (total === 1 ? " task" : " tasks") + " across " + phases.length + " phases · newest first";
@@ -3121,6 +3210,12 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
 
   function isHttp() { return /^https?:$/.test(location.protocol); }
 
+  function stateSignature(state) {
+    var clone = Object.assign({}, state);
+    delete clone.updated_at;
+    return JSON.stringify(clone);
+  }
+
   function pollLive() {
     if (!isHttp() || ui.live.inFlight) return Promise.resolve();
     ui.live.inFlight = true;
@@ -3131,13 +3226,14 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
       })
       .then(function (json) {
         var next = normalizeState(json);
-        var sig = JSON.stringify(next);
+        var sig = stateSignature(next);
         var changed = sig !== ui.live.signature;
         ui.live.signature = sig;
         if (changed) {
           data = next;
           renderAll();
         } else {
+          data.updated_at = next.updated_at;
           renderMeta();
         }
         setLive("live", "Live");
@@ -3170,7 +3266,7 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
   function applyCommentResult(res, message) {
     if (res && res.state) {
       data = normalizeState(res.state);
-      ui.live.signature = JSON.stringify(data);
+      ui.live.signature = stateSignature(data);
       setLive("live", "Live");
     }
     ui.inboxSignature = "";
@@ -3472,7 +3568,7 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
     if (missingItem) showToast("Tracker item not found: " + missingItem, true);
     if (deep.item) openDrawer(deep.item);
     if (missingFile || missingItem) renderContext();
-    ui.live.signature = JSON.stringify(data);
+    ui.live.signature = stateSignature(data);
     if (isHttp()) {
       setLive("live", "Connecting");
       loadProjectsList();
@@ -3499,7 +3595,8 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
           var opt = document.createElement("option");
           var key = p.key || p.name;
           opt.value = key;
-          opt.textContent = p.name + (p.active_items ? " (" + p.active_items + ")" : "");
+          var tagStr = Array.isArray(p.tags) && p.tags.length ? " [" + p.tags.join(", ") + "]" : "";
+          opt.textContent = p.name + tagStr + (p.active_items ? " (" + p.active_items + ")" : "");
           var currentName = data.project || data.project_name || "";
           if ((ui.project && (key === ui.project || p.name === ui.project)) || (!ui.project && currentName === p.name)) {
             opt.selected = true;
@@ -3510,6 +3607,72 @@ body[data-tab="context"] #view-context .section-head { margin-top: 14px; }
         if (crumb) crumb.hidden = true;
       })
       .catch(function () {});
+  }
+
+  function applyColMode(expanded) {
+    document.body.classList.toggle("cols-expanded", Boolean(expanded));
+    var btn = $("toggle-colmode-btn");
+    if (btn) {
+      btn.setAttribute("aria-pressed", expanded ? "true" : "false");
+      btn.textContent = expanded ? "Scroll columns" : "Expand columns";
+    }
+  }
+
+  try {
+    applyColMode(localStorage.getItem("ff-col-mode") === "expanded");
+  } catch (_) {}
+
+  if ($("toggle-colmode-btn")) {
+    $("toggle-colmode-btn").addEventListener("click", function () {
+      var next = !document.body.classList.contains("cols-expanded");
+      applyColMode(next);
+      try { localStorage.setItem("ff-col-mode", next ? "expanded" : "scroll"); } catch (_) {}
+    });
+  }
+
+  function applyCardDensity(compact) {
+    document.body.classList.toggle("cards-compact", Boolean(compact));
+    var btn = $("toggle-density-btn");
+    if (btn) {
+      btn.setAttribute("aria-pressed", compact ? "true" : "false");
+      btn.textContent = compact ? "Full cards" : "Compact cards";
+    }
+  }
+
+  try {
+    var savedDensity = localStorage.getItem("ff-card-density");
+    applyCardDensity(savedDensity === null ? true : savedDensity === "compact");
+  } catch (_) {
+    applyCardDensity(true);
+  }
+
+  if ($("toggle-density-btn")) {
+    $("toggle-density-btn").addEventListener("click", function () {
+      var next = !document.body.classList.contains("cards-compact");
+      applyCardDensity(next);
+      try { localStorage.setItem("ff-card-density", next ? "compact" : "full"); } catch (_) {}
+    });
+  }
+
+  function applyHeaderCollapsed(collapsed) {
+    document.body.classList.toggle("header-collapsed", Boolean(collapsed));
+    var btn = $("toggle-header-btn");
+    if (btn) {
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      btn.textContent = collapsed ? "Expand top" : "Minimize top";
+    }
+  }
+
+  try {
+    applyHeaderCollapsed(localStorage.getItem("ff-header-collapsed") === "1");
+  } catch (_) {}
+
+  if ($("toggle-header-btn")) {
+    $("toggle-header-btn").addEventListener("click", function () {
+      var next = !document.body.classList.contains("header-collapsed");
+      applyHeaderCollapsed(next);
+      try { localStorage.setItem("ff-header-collapsed", next ? "1" : "0"); } catch (_) {}
+    });
   }
 
   function updateBackToTop() {
