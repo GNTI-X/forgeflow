@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-19
+
+### Added
+
+- **Notice Board UX toggles & layout controls** (`assets/board.html`):
+  - **Expand columns / Scroll columns** toggle (`#toggle-colmode-btn`, persisted in `localStorage` as `ff-col-mode`) lets users switch between independently scrollable viewport-fitted columns and full-height expanded columns.
+  - **Compact / Full cards** toggle (`#toggle-density-btn`, persisted as `ff-card-density`) defaults to compact 2-line cards (click to open drawer) with one-click expansion to full note previews.
+  - **Minimize top / Expand top** toggle (`#toggle-header-btn`, persisted as `ff-header-collapsed`) collapses `.hero` and `.stats` into a slim summary strip.
+- **Project tags (`F-012`)**: optional backwards-compatible `tags: Vec<String>` on `RegisteredProject` (`crates/core/src/registry.rs`), exposed in `GET /api/projects`, and rendered in `#project-switcher`.
+- **`/onboard` Notice Board seeding (`F-011`)**: `assets/skills/onboard/SKILL.md` now seeds empty trackers with verified shipped milestones from git history/releases and real candidate next slices from `scope.md`.
+- **Self-hosted ForgeFlow memory (`F-013`)**: added `docs/ARCHITECTURE.md`, shared `.workflow/` tracking files, and `.workflow/comments.json` in `.gitignore`.
+
+### Fixed
+
+- **Column scroll-reset during live polling**: `stateSignature()` strips volatile `updated_at` and `renderBoard()` preserves each column's `.col-cards.scrollTop` across refreshes.
+
 ## [0.1.2] - 2026-12-19
 
 ### Added
