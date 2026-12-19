@@ -19,6 +19,7 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite (including ev
 - `crates/cli`: Fast single binary (<5ms startup) embedding `assets/`.
 - `desktop/`: Isolated optional `anomalyco/rune` multi-project Mission Control UI with the shared context browser, highlight-to-agent inbox, deep-link launch args, and headless scenes (excluded from default workspace build).
 - `npm/`: Thin `npx` binary launcher.
+- `docs/`: Release checklist, license texts, screenshots, and the copy-paste agent setup prompt (`docs/AGENT_SETUP.md`); `llms.txt` is the agent entry point.
 
 ## Design Invariants
 1. **Non-Destructive Injection**: Never overwrite user-authored `AGENTS.md` content outside `<!-- forgeflow:start --> ... <!-- forgeflow:end -->`.

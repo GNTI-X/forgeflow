@@ -6,7 +6,7 @@
 //! writing project documentation. Scanning is bounded, read-only, skips build
 //! directories and symlinks, and never reads secret values (only env key names).
 
-use crate::agents_md::{DEFAULT_LINE_BUDGET, MANAGED_END, MANAGED_START};
+use crate::agents_md::{managed_block_range, DEFAULT_LINE_BUDGET};
 use crate::config::ProjectConfig;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -231,24 +231,13 @@ pub fn has_placeholder_markers(content: &str) -> bool {
 }
 
 fn strip_managed_block(content: &str) -> (String, bool) {
-    let mut start_offset = None;
-    let mut offset = 0;
-    for line in content.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if start_offset.is_none() && trimmed == MANAGED_START {
-            start_offset = Some(offset);
-        } else if let Some(start) = start_offset {
-            if trimmed == MANAGED_END {
-                let end = offset + line.len();
-                let mut body = String::with_capacity(content.len());
-                body.push_str(&content[..start]);
-                body.push_str(&content[end..]);
-                return (body, true);
-            }
-        }
-        offset += line.len();
-    }
-    (content.to_string(), false)
+    let Some((start, end)) = managed_block_range(content) else {
+        return (content.to_string(), false);
+    };
+    let mut body = String::with_capacity(content.len());
+    body.push_str(&content[..start]);
+    body.push_str(&content[end..]);
+    (body, true)
 }
 
 /// Inspect the five required onboarding context files and report readiness.
@@ -1060,6 +1049,7 @@ pub fn render_onboarding_report(recon: &OnboardingRecon) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents_md::{MANAGED_END, MANAGED_START};
     use tempfile::tempdir;
 
     fn write_complete_context(root: &Path) {

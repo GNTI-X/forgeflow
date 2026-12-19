@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 use colored::Colorize;
 use forgeflow_core::agents::{detect_agents, install_skills, CodingAgent};
 use forgeflow_core::agents_md::{
-    count_agents_md_lines, inject_agents_md, is_brownfield, MANAGED_START,
+    count_agents_md_lines, inject_agents_md, is_brownfield, managed_block_range,
 };
 use forgeflow_core::board::{build_board_state, write_static_board};
 use forgeflow_core::browser::{board_deep_url, board_url, ensure_live_board, open_in_browser};
@@ -587,7 +587,7 @@ fn cmd_doctor(root: &Path) -> Result<()> {
     let cfg = ProjectConfig::load(root)?;
     let lines = count_agents_md_lines(root);
     let agents_content = fs::read_to_string(root.join("AGENTS.md")).unwrap_or_default();
-    let has_block = agents_content.contains(MANAGED_START);
+    let has_block = managed_block_range(&agents_content).is_some();
     let active_lines = fs::read_to_string(active_md_path(root))
         .map(|s| s.lines().count())
         .unwrap_or(0);
