@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-19
+
 ### Added
 
+- **Public npm launcher & trusted publishing**: `@gnti-x/forgeflow` is published on npmjs, so `npx @gnti-x/forgeflow init` works without auth; `0.1.1` is the first release published through npm trusted publishing (OIDC), replacing the optional `NPM_TOKEN` secret path.
 - **Copy-paste agent setup prompt**: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) and the README **Let your agent set it up** section provide a self-contained prompt that installs ForgeFlow if needed, runs `forgeflow init`, follows the installed `/onboard` skill to populate all five context files, and verifies `forgeflow onboard --check` before reporting back. Includes a one-line URL variant, manual setup commands, what gets added to the repo, troubleshooting, and a root [`llms.txt`](llms.txt) for agent entry.
 - **Evidence-first codebase onboarding**: new `/onboard` skill (12th skill) plus deterministic `forgeflow onboard [--json] [--check]` recon and readiness checks. `/onboard` inspects manifests, source, config, CI, tests, styles/tokens, and git history; infers everything the repository proves; asks the user at most five concise questions for non-inferable product intent/users/non-goals/constraints; then populates `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` with verified, project-specific detail. Validation flags `TBD` tokens, starter/template markers, untouched design templates, missing managed blocks, over-budget `AGENTS.md`, missing files, and too-brief files; `--check` exits non-zero until complete. `/audit` remains as a lean compatibility refresh for `AGENTS.md`-only work.
 - **Onboarding surface everywhere**: `forgeflow status [--compact]` and `forgeflow doctor` show onboarding readiness; MCP adds `onboarding_report` (read-only structured recon: manifests, package scripts, languages, test counts, configs, CI, env key names with values never read, docs, git state) and extends `project_status` with `onboarding_complete`, `onboarding_ready`, `onboarding_total`, `onboarding_issues`, and `onboarding_next_step`. `forgeflow init` and brownfield `.workflow/ACTIVE.md` now direct users to `/onboard`; starter `AGENTS.md` and `DESIGN.template.md` carry explicit onboarding/template markers.
@@ -30,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `scripts/bump-version.sh` and `scripts/check-versions.sh` now include `desktop/Cargo.toml` and refresh both lockfiles; the desktop footer reads its version from Cargo metadata instead of a hard-coded string.
 - **Relicensed to Apache-2.0** (from MIT), with full git history rewritten so every commit and tag carries Apache-2.0 licensing. Added [`NOTICE`](NOTICE) requiring visible credit to ForgeFlow (GNTI-X/forgeflow) and retention of the notice for forks and derivative works; package metadata (`Cargo.toml`, `desktop/Cargo.toml`, `npm/package.json`) and `npm/LICENSE` updated. Commercial use and monetization remain permitted. Third-party components (Cloudflare `security-audit` skill under MIT; Manrope and Space Grotesk fonts under OFL 1.1) keep their original licenses — see `THIRD_PARTY_NOTICES.md`.
 - **Mission Control redesign** for both the Notice Board and the native desktop dashboard: warm-charcoal shell with ambient orange/indigo glow, a sidebar project rail with AGENTS.md budget meter, a violet hero with an in-flight pulse card, four stat cards, five phase columns with charcoal-and-pastel status cards, pill phase/status filters, multi-token search, a right-side task detail drawer, a date-grouped History timeline, and a cream-paper ACTIVE.md Context viewer.
 - Notice Board ships self-contained Manrope + Space Grotesk (OFL 1.1) fonts embedded in `assets/board.html`; the page is fully offline and adapts to mobile with horizontal kanban scrolling, a compact icon rail, and scrollable filter pills.
@@ -42,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Normalized the npm launcher `bin` path (`bin/forgeflow.js`) so `npm publish` no longer rewrites `package.json`, and updated README, npm README, setup, contributing, and release docs for public npm availability and trusted publishing.
 - **Managed block detection when docs mention the markers**: `forgeflow init`/`upgrade` and `forgeflow doctor` only recognize `<!-- forgeflow:start -->` / `<!-- forgeflow:end -->` when each marker sits on its own line. Inline mentions of the markers in prose (such as an `AGENTS.md` invariant explaining the non-destructive injection rule) no longer get sliced through or mistaken for a managed block. Shared `managed_block_range` helper used by injection, doctor, and onboarding readiness.
 
 ## [0.1.0] - 2026-12-18

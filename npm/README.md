@@ -26,7 +26,7 @@ npm install -g @gnti-x/forgeflow
 npx @gnti-x/forgeflow init
 ```
 
-When the repository secret `NPM_TOKEN` is configured, the same package is also published to the public npm registry and needs no auth:
+The package is also published to the public npm registry via npm trusted publishing from the release workflow, so it needs no auth:
 
 ```bash
 npx @gnti-x/forgeflow init
