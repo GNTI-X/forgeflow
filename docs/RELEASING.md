@@ -20,7 +20,12 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
    sh scripts/check-versions.sh 0.2.0
    (cd npm && npm pack --dry-run)
    ```
-5. **Commit and push** the version bump + changelog to `main`.
+   Also verify the ONNX build and the desktop crate:
+   ```bash
+   cargo test --workspace --locked --features forgeflow/onnx
+   cargo test --manifest-path desktop/Cargo.toml
+   ```
+5. **Commit and push** the version bump + changelog through a PR with green required CI checks (never bypass branch protection).
 6. **Tag and push**:
    ```bash
    git tag -a v0.2.0 -m "ForgeFlow v0.2.0"
@@ -30,17 +35,19 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
    ```bash
    gh run watch -R GNTI-X/forgeflow
    ```
-8. **Verify release assets**:
-   - `forgeflow-x86_64-unknown-linux-gnu`
-   - `forgeflow-aarch64-unknown-linux-gnu`
-   - `forgeflow-aarch64-apple-darwin`
-   - `forgeflow-x86_64-apple-darwin`
-   - `forgeflow-x86_64-pc-windows-msvc.exe`
-   - `SHA256SUMS`
+8. **Verify release assets** (all built by the `build`, `build-onnx`, and `build-desktop` jobs before `publish`):
+   - Default CLI: `forgeflow-x86_64-unknown-linux-gnu`, `forgeflow-aarch64-unknown-linux-gnu`, `forgeflow-aarch64-apple-darwin`, `forgeflow-x86_64-apple-darwin`, `forgeflow-x86_64-pc-windows-msvc.exe`
+   - ONNX CLI: `forgeflow-onnx-x86_64-unknown-linux-gnu`, `forgeflow-onnx-aarch64-unknown-linux-gnu`, `forgeflow-onnx-aarch64-apple-darwin`, `forgeflow-onnx-x86_64-pc-windows-msvc.exe` (no Intel macOS build: `ort-sys` 2.0.0-rc.13 publishes no `x86_64-apple-darwin` runtime)
+   - Desktop: `forgeflow-desktop-x86_64-unknown-linux-gnu`, `forgeflow-desktop-aarch64-apple-darwin`, `forgeflow-desktop-x86_64-apple-darwin`, `forgeflow-desktop-x86_64-pc-windows-msvc.exe`
+   - `SHA256SUMS` covering every `forgeflow-*` asset
 9. **Verify installation**:
    ```bash
    curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.2.0 sh
    forgeflow --version
+   curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.2.0 sh -s -- --onnx
+   forgeflow --version
+   curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.2.0 sh -s -- --desktop
+   npx -y @gnti-x/forgeflow@0.2.0 --version
    ```
 10. **GitHub Package** (automatic):
     - The `github-package` job calls `.github/workflows/publish-github-package.yml` and publishes `@gnti-x/forgeflow` to GitHub Packages (`https://npm.pkg.github.com`) using the workflow's `packages: write` `GITHUB_TOKEN`.
@@ -74,12 +81,12 @@ ForgeFlow releases are created by [`.github/workflows/release.yml`](../.github/w
 
 ## Release targets
 
-| Target | Runner | Asset |
+| Target | Runner | Release assets |
 | --- | --- | --- |
-| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `forgeflow-x86_64-unknown-linux-gnu` |
-| `aarch64-unknown-linux-gnu` | `ubuntu-latest` (cross linker) | `forgeflow-aarch64-unknown-linux-gnu` |
-| `aarch64-apple-darwin` | `macos-latest` | `forgeflow-aarch64-apple-darwin` |
-| `x86_64-apple-darwin` | `macos-latest` (cross-compiled) | `forgeflow-x86_64-apple-darwin` |
-| `x86_64-pc-windows-msvc` | `windows-latest` | `forgeflow-x86_64-pc-windows-msvc.exe` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `forgeflow-…`, `forgeflow-onnx-…`, `forgeflow-desktop-…` |
+| `aarch64-unknown-linux-gnu` | `ubuntu-latest` (cross linker) | `forgeflow-…`, `forgeflow-onnx-…` |
+| `aarch64-apple-darwin` | `macos-latest` | `forgeflow-…`, `forgeflow-onnx-…`, `forgeflow-desktop-…` |
+| `x86_64-apple-darwin` | `macos-latest` (cross-compiled) | `forgeflow-…`, `forgeflow-desktop-…` |
+| `x86_64-pc-windows-msvc` | `windows-latest` | `forgeflow-….exe`, `forgeflow-onnx-….exe`, `forgeflow-desktop-….exe` |
 
-All binaries are built with Cargo's release profile and are currently built without the optional `onnx` feature (default hash + FTS5 hybrid indexer). Users who want EmbeddingGemma 2 ONNX embeddings can build from source with `cargo install --path crates/cli --features onnx`.
+All binaries are built with Cargo's release profile. `build-onnx` builds the CLI with `--features onnx` (EmbeddingGemma 2 ONNX Runtime statically linked via `ort-sys`; no external `onnxruntime` library is required — CPU-only on Linux, CoreML on macOS arm64, DirectML on Windows x64). `build` builds the default hash + FTS5 CLI, and `build-desktop` builds the `anomalyco/rune` desktop app from `desktop/` (Linux runners install `libxkbcommon-dev`, `libwayland-dev`, and `libvulkan-dev`). `forgeflow update` selects `forgeflow-onnx-<target>` for ONNX builds and `forgeflow-<target>` otherwise, verifying the `SHA256SUMS` entry before atomically replacing the running executable.

@@ -163,9 +163,37 @@ fn scene_empty(s: &mut AppState) {
     s.refresh_selected();
 }
 
+fn print_help() {
+    println!(
+        "forgeflow-desktop {} — native Mission Control for ForgeFlow projects.\n\
+\n\
+Usage: forgeflow-desktop [OPTIONS]\n\
+\n\
+Options:\n\
+  --tab <board|history|context>  Open a specific view\n\
+  --file <path>                  Open a context file (implies the Context tab)\n\
+  --item <tracker-id>            Open a tracker item drawer\n\
+  --snap <png>                   Render a headless PNG snapshot and exit\n\
+  --scene <name>                 Snapshot scene: default, drawer, filtered, history,\n\
+                                 context, inbox, empty\n\
+  --size <WxH>                   Window/snapshot size (default 1440x1000)\n\
+  -h, --help                     Print this help\n\
+  -V, --version                  Print version",
+        env!("CARGO_PKG_VERSION")
+    );
+}
+
 fn main() {
-    let mut state = AppState::new();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+        println!("forgeflow-desktop {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_help();
+        return;
+    }
+    let mut state = AppState::new();
     state.apply_launch_args(&args);
     let spec = AppSpec::<AppState> {
         title: "ForgeFlow Mission Control",

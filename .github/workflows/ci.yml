@@ -50,3 +50,16 @@ jobs:
           sh -n scripts/install.sh
           sh -n scripts/check-versions.sh
           sh -n scripts/bump-version.sh
+          node --check npm/bin/forgeflow.js
+          node --check npm/bin/forgeflow-desktop.js
+
+  onnx:
+    name: ONNX tests (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: onnx
+      - run: cargo test --workspace --locked --features forgeflow/onnx

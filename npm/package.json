@@ -1,7 +1,7 @@
 {
   "name": "@gnti-x/forgeflow",
-  "version": "0.1.1",
-  "description": "Universal coding-agent workflow CLI, sharded project tracker, HTML notice board & EmbeddingGemma 2 context indexer (native Rust binary).",
+  "version": "0.1.2",
+  "description": "Universal coding-agent workflow CLI, desktop Mission Control, sharded project tracker, Notice Board & EmbeddingGemma 2 ONNX context indexer (prebuilt native binaries).",
   "license": "Apache-2.0",
   "author": "ForgeFlow Contributors",
   "homepage": "https://github.com/GNTI-X/forgeflow#readme",
@@ -13,13 +13,15 @@
     "url": "https://github.com/GNTI-X/forgeflow/issues"
   },
   "bin": {
-    "forgeflow": "bin/forgeflow.js"
+    "forgeflow": "bin/forgeflow.js",
+    "forgeflow-desktop": "bin/forgeflow-desktop.js"
   },
   "files": [
     "bin/forgeflow.js",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "bin/forgeflow-desktop.js"
   ],
   "engines": {
     "node": ">=18"
@@ -41,6 +43,9 @@
     "mcp",
     "workflow",
     "tracker",
-    "embeddinggemma"
+    "embeddinggemma",
+    "onnx",
+    "desktop",
+    "notice-board"
   ]
 }

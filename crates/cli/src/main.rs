@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::Utc;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
@@ -14,6 +14,7 @@ use forgeflow_core::comments::{
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
 use forgeflow_core::context::{discover_context_files, read_context_file};
 use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
+use forgeflow_core::feedback::{submit_with_gh, FeedbackDraft, FeedbackKind};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
 use forgeflow_core::onboarding::{
     build_onboarding_recon, onboarding_status, render_onboarding_report,
@@ -23,14 +24,20 @@ use forgeflow_core::tracker::{
     active_md_path, append_event, create_plan_file, init_workflow_dirs, load_projected_items,
     next_feature_id, sync_active_md, TrackerEvent, WORKFLOW_IGNORE_ENTRIES,
 };
+use forgeflow_core::update::{
+    check_for_update, check_for_update_force, cli_asset_name, release_asset_url,
+    release_checksums_url, update_notice, UpdateInfo,
+};
 use forgeflow_indexer::embedder::build_embedder;
 use forgeflow_indexer::mcp::run_mcp_stdio;
 use forgeflow_indexer::store::ContextIndex;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(Parser)]
 #[command(
@@ -145,6 +152,45 @@ enum Commands {
     Comments {
         #[command(subcommand)]
         action: CommentsAction,
+    },
+    /// Prepare or submit sanitized upstream feedback (bug report or feature request)
+    Feedback {
+        /// Feedback kind: feature | bug
+        #[arg(long, default_value = "feature")]
+        kind: String,
+        /// Issue title (sanitized; feature/bug prefix is added automatically)
+        #[arg(long)]
+        title: String,
+        /// Feedback body with `### Section` headings matching the GitHub issue form
+        #[arg(long)]
+        body: Option<String>,
+        /// Read the feedback body from a file (`-` reads stdin)
+        #[arg(long)]
+        body_file: Option<PathBuf>,
+        /// Print only the prefilled GitHub issue-form URL
+        #[arg(long, conflicts_with_all = ["open", "submit"])]
+        print_url: bool,
+        /// Open the prefilled GitHub issue form in the default browser
+        #[arg(long, conflicts_with_all = ["print_url", "submit"])]
+        open: bool,
+        /// Submit with the authenticated GitHub CLI (`gh`) after explicit user approval
+        #[arg(long, conflicts_with_all = ["print_url", "open"])]
+        submit: bool,
+        /// Emit the validated draft as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Update the forgeflow binary to the latest GitHub Release (after user approval)
+    Update {
+        /// Only check whether a newer version exists
+        #[arg(long)]
+        check: bool,
+        /// Reinstall the latest release even when already up to date
+        #[arg(long)]
+        force: bool,
+        /// Emit JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Incrementally index context files (.workflow/, AGENTS.md, docs/) using BLAKE3 hashing
     Index {
@@ -343,6 +389,19 @@ fn main() -> Result<()> {
         } => cmd_board(&root, serve, open, port, file, item, tab),
         Commands::Context { action } => cmd_context(&root, action),
         Commands::Comments { action } => cmd_comments(&root, action),
+        Commands::Feedback {
+            kind,
+            title,
+            body,
+            body_file,
+            print_url,
+            open,
+            submit,
+            json,
+        } => cmd_feedback(
+            &root, &kind, &title, body, body_file, print_url, open, submit, json,
+        ),
+        Commands::Update { check, force, json } => cmd_update(&root, check, force, json),
         Commands::Index {
             quiet,
             changed_only: _,
@@ -489,6 +548,7 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
     } else {
         format!("needed({}/{})", onboard.ready, onboard.total)
     };
+    let update = check_for_update(env!("CARGO_PKG_VERSION")).filter(|info| info.update_available);
 
     if compact {
         println!(
@@ -501,6 +561,9 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
             cfg.agents_md_budget,
             onboard_state
         );
+        if let Some(info) = &update {
+            println!("[ForgeFlow Update] {}", update_notice(info));
+        }
         return Ok(());
     }
 
@@ -532,6 +595,9 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
             onboard.ready,
             onboard.total
         );
+    }
+    if let Some(info) = &update {
+        println!("  Update    : {}", update_notice(info));
     }
     Ok(())
 }
@@ -743,6 +809,15 @@ fn cmd_doctor(root: &Path) -> Result<()> {
     }
     if let Some(note) = &emb.note {
         println!("  • {note}");
+    }
+
+    if let Some(info) =
+        check_for_update(env!("CARGO_PKG_VERSION")).filter(|info| info.update_available)
+    {
+        println!(
+            "  Update    : ForgeFlow v{} is available (you are on v{}). Ask the user before running `forgeflow update`.",
+            info.latest_version, info.current_version
+        );
     }
 
     if issues == 0 {
@@ -1442,6 +1517,405 @@ fn cmd_comments(root: &Path, action: CommentsAction) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+fn cmd_feedback(
+    root: &Path,
+    kind: &str,
+    title: &str,
+    body: Option<String>,
+    body_file: Option<PathBuf>,
+    print_url: bool,
+    open: bool,
+    submit: bool,
+    json: bool,
+) -> Result<()> {
+    let kind = FeedbackKind::parse(kind)?;
+    let body = match (body, body_file) {
+        (Some(body), None) => body,
+        (None, Some(path)) if path == Path::new("-") => {
+            let mut buffer = String::new();
+            std::io::stdin().read_to_string(&mut buffer)?;
+            buffer
+        }
+        (None, Some(path)) => fs::read_to_string(&path).map_err(|err| {
+            anyhow::anyhow!("Unable to read --body-file {}: {err}", path.display())
+        })?,
+        (Some(_), Some(_)) => anyhow::bail!("Pass either --body or --body-file, not both."),
+        (None, None) => anyhow::bail!(
+            "Provide the feedback body with --body \"...\" or --body-file <path> (`-` for stdin)."
+        ),
+    };
+    let _ = root;
+    let draft = FeedbackDraft::build(kind, title, &body)?;
+
+    if print_url {
+        println!("{}", draft.form_url);
+        return Ok(());
+    }
+
+    if submit {
+        let url = submit_with_gh(&draft)?;
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "submitted": true,
+                    "url": url,
+                    "title": draft.title,
+                    "repo": draft.repo,
+                    "label": draft.label
+                }))?
+            );
+        } else {
+            println!(
+                "{} Submitted {} ({})",
+                "✓".green().bold(),
+                draft.title.bold(),
+                url
+            );
+        }
+        return Ok(());
+    }
+
+    if open {
+        let launch = open_in_browser(&draft.form_url)?;
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "opened": true,
+                    "url": draft.form_url,
+                    "browser": launch.program,
+                    "browser_pid": launch.pid,
+                    "draft": draft
+                }))?
+            );
+        } else {
+            println!(
+                "{} Opened the prefilled GitHub form in {}",
+                "✓".green().bold(),
+                launch.program
+            );
+            println!("  {}", draft.form_url);
+            if draft.form_url_truncated {
+                println!("  Note: draft is long, so the form URL prefills the title only; use --submit with `gh` to send the full body.");
+            }
+            println!("  Review the prefilled issue in the browser and click Submit when ready.");
+        }
+        return Ok(());
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&draft)?);
+        return Ok(());
+    }
+
+    println!(
+        "{} Feedback draft for {} ({})",
+        "●".cyan().bold(),
+        draft.repo.bold(),
+        draft.label
+    );
+    println!("  Title : {}", draft.title);
+    println!("  Body  :\n");
+    for line in draft.body.lines() {
+        println!("    {line}");
+    }
+    println!("\n  Prefilled form: {}", draft.form_url);
+    if draft.form_url_truncated {
+        println!(
+            "  Note  : draft is long, so the form URL prefills the title only; use --submit with `gh` to send the full body."
+        );
+    }
+    println!(
+        "  Security vulnerabilities: do NOT open a public issue; report privately at {}",
+        draft.security_advisory_url
+    );
+    println!(
+        "  Next  : sanitize and show this exact draft to the user, get explicit approval, then rerun with --submit (gh auth) or --open."
+    );
+    Ok(())
+}
+
+fn cmd_update(_root: &Path, check_only: bool, force: bool, json: bool) -> Result<()> {
+    let current = env!("CARGO_PKG_VERSION");
+    let info = check_for_update_force(current).ok_or_else(|| {
+        anyhow::anyhow!(
+            "Unable to determine the latest ForgeFlow release. Check your network connection \
+             or retry later."
+        )
+    })?;
+
+    if check_only {
+        if json {
+            let value = json!({
+                "current_version": info.current_version,
+                "latest_version": info.latest_version,
+                "update_available": info.update_available,
+                "release_url": info.release_url,
+                "notice": info.update_available.then(|| update_notice(&info)),
+            });
+            println!("{}", serde_json::to_string_pretty(&value)?);
+        } else if info.update_available {
+            println!(
+                "{} ForgeFlow v{} is available (you are on v{}).",
+                "↑".cyan().bold(),
+                info.latest_version,
+                info.current_version
+            );
+            println!("  Release notes: {}", info.release_url);
+            println!(
+                "  Ask the user whether to update, then run `forgeflow update` if they agree."
+            );
+        } else {
+            println!(
+                "{} ForgeFlow v{} is up to date (latest: v{}).",
+                "✓".green().bold(),
+                info.current_version,
+                info.latest_version
+            );
+        }
+        return Ok(());
+    }
+
+    if !should_install_update(&info, force) {
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "updated": false,
+                    "current_version": info.current_version,
+                    "latest_version": info.latest_version,
+                    "message": format!("ForgeFlow v{} is already the latest version.", info.current_version),
+                }))?
+            );
+        } else {
+            println!(
+                "{} ForgeFlow v{} is already the latest version.",
+                "✓".green().bold(),
+                info.current_version
+            );
+        }
+        return Ok(());
+    }
+
+    let onnx = cfg!(feature = "onnx");
+    let asset = cli_asset_name(onnx).ok_or_else(|| {
+        let detail = if onnx
+            && env::consts::OS == "macos"
+            && env::consts::ARCH == "x86_64"
+        {
+            "upstream ort-sys 2.0.0-rc.13 publishes no Intel macOS ONNX Runtime; use the default CLI or build from source with `cargo install --path crates/cli --features onnx`"
+        } else {
+            "download a release asset manually from the release page or reinstall from source"
+        };
+        anyhow::anyhow!(
+            "No prebuilt {} update asset for {} {} ({}). Release: {}",
+            if onnx { "ONNX-enabled" } else { "default CLI" },
+            env::consts::OS,
+            env::consts::ARCH,
+            detail,
+            info.release_url
+        )
+    })?;
+    let version = info.latest_version.clone();
+    if !json {
+        println!("Downloading ForgeFlow v{version} ({asset}) from GitHub Releases...");
+    } else {
+        eprintln!("Downloading ForgeFlow v{version} ({asset}) from GitHub Releases...");
+    }
+    let installed = download_and_replace_release(&version, &asset)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "updated": true,
+                "previous_version": info.current_version,
+                "version": version,
+                "asset": asset,
+                "path": installed.display().to_string(),
+                "release_url": info.release_url,
+            }))?
+        );
+    } else {
+        println!(
+            "{} Updated forgeflow v{} → v{} at {}",
+            "✓".green().bold(),
+            info.current_version,
+            version,
+            installed.display()
+        );
+        println!("  Run `forgeflow upgrade` in your project to refresh embedded skills, hooks, and board.html.");
+    }
+    Ok(())
+}
+
+/// Install a newer release, or reinstall the same version with `--force`.
+/// Never downgrade to an older cached version when the feed is unreachable.
+fn should_install_update(info: &UpdateInfo, force: bool) -> bool {
+    info.update_available || (force && info.latest_version == info.current_version)
+}
+
+fn curl_download(url: &str, dest: &Path) -> Result<()> {
+    let output = Command::new("curl")
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--location",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "300",
+            "--output",
+        ])
+        .arg(dest)
+        .arg(url)
+        .output()
+        .map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => anyhow::anyhow!(
+                "`curl` was not found on PATH. Install curl or download the release asset manually from {url}."
+            ),
+            _ => anyhow::anyhow!("Failed to run curl: {err}"),
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let _ = fs::remove_file(dest);
+        anyhow::bail!("Download failed for {url}: {}", stderr.trim());
+    }
+    Ok(())
+}
+
+fn curl_text(url: &str) -> Result<String> {
+    let output = Command::new("curl")
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--location",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "60",
+            url,
+        ])
+        .output()
+        .map_err(|err| anyhow::anyhow!("Failed to run curl: {err}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("Download failed for {url}: {}", stderr.trim());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn parse_checksum_entry(sums: &str, asset: &str) -> Option<String> {
+    for line in sums.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(hash), Some(name)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let name = name.trim_start_matches('*');
+        if name == asset && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    let mut file =
+        fs::File::open(path).with_context(|| format!("Unable to open {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn download_and_replace_release(version: &str, asset: &str) -> Result<PathBuf> {
+    let exe = env::current_exe().context("Unable to resolve the running forgeflow binary path")?;
+    let dir = exe
+        .parent()
+        .context("Running forgeflow binary has no parent directory")?;
+    let file_name = exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("forgeflow");
+    let tmp = dir.join(format!(".{file_name}.{}.download", std::process::id()));
+
+    // Fail early with an actionable message if the install directory is read-only.
+    // `create_new` refuses to reuse a pre-existing path or follow a planted symlink.
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Cannot create update file next to the installed binary ({}): {err}. \
+                 Re-run with enough permissions or reinstall with scripts/install.sh / install.ps1.",
+                exe.display()
+            )
+        })?;
+
+    let result = (|| -> Result<()> {
+        let asset_url = release_asset_url(version, asset);
+        curl_download(&asset_url, &tmp)?;
+
+        let sums_url = release_checksums_url(version);
+        let sums = curl_text(&sums_url).with_context(|| {
+            format!("Unable to fetch {sums_url}; refusing to install an unverified binary")
+        })?;
+        let expected = parse_checksum_entry(&sums, asset).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Release v{version} has no SHA256SUMS entry for {asset}; aborting update."
+            )
+        })?;
+        let actual = sha256_file(&tmp)?;
+        if actual != expected {
+            anyhow::bail!(
+                "Checksum mismatch for {asset}: expected {expected}, got {actual}. The update was not installed."
+            );
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+        }
+
+        #[cfg(not(windows))]
+        fs::rename(&tmp, &exe).with_context(|| format!("Unable to replace {}", exe.display()))?;
+
+        #[cfg(windows)]
+        {
+            let backup = dir.join(format!("{file_name}.old.exe"));
+            let _ = fs::remove_file(&backup);
+            fs::rename(&exe, &backup).with_context(|| {
+                format!(
+                    "Unable to move the running binary aside ({}); close other forgeflow processes and retry",
+                    exe.display()
+                )
+            })?;
+            if let Err(err) = fs::rename(&tmp, &exe) {
+                let _ = fs::rename(&backup, &exe);
+                return Err(err).with_context(|| format!("Unable to replace {}", exe.display()));
+            }
+            let _ = fs::remove_file(&backup);
+        }
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result.map(|()| exe)
+}
+
 fn cmd_index(root: &Path, quiet: bool) -> Result<()> {
     let cfg = ProjectConfig::load(root)?;
     let embedder = build_embedder(cfg.indexer_mode, cfg.embedding_dim);
@@ -2093,6 +2567,7 @@ mod tests {
 
     #[test]
     fn onboard_reports_readiness_and_check_gates_completion() {
+        std::env::set_var("FORGEFLOW_DISABLE_UPDATE_CHECK", "1");
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let cfg = ProjectConfig::new("demo", true);
@@ -2114,5 +2589,65 @@ mod tests {
         cmd_onboard(root, false, true).unwrap();
         cmd_status(root, true).unwrap();
         cmd_doctor(root).unwrap();
+    }
+
+    #[test]
+    fn checksum_parser_matches_exact_asset_names() {
+        let sums = concat!(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  forgeflow-x86_64-unknown-linux-gnu\n",
+            "short  forgeflow-onnx-x86_64-unknown-linux-gnu\n",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb *forgeflow-onnx-x86_64-unknown-linux-gnu\n",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  forgeflow-desktop-x86_64-unknown-linux-gnu\n",
+        );
+        assert_eq!(
+            parse_checksum_entry(sums, "forgeflow-onnx-x86_64-unknown-linux-gnu").as_deref(),
+            Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        );
+        assert_eq!(
+            parse_checksum_entry("short x\n", "forgeflow-x86_64-unknown-linux-gnu"),
+            None
+        );
+        assert_eq!(parse_checksum_entry(sums, "forgeflow-x86_64"), None);
+        assert_eq!(parse_checksum_entry(sums, "missing"), None);
+        assert_eq!(parse_checksum_entry("not-a-hash  asset", "asset"), None);
+    }
+
+    #[test]
+    fn update_decision_never_downgrades_to_a_stale_cached_version() {
+        let base = UpdateInfo {
+            current_version: "0.1.2".into(),
+            latest_version: "0.1.3".into(),
+            update_available: true,
+            release_url: "https://example.test".into(),
+        };
+        assert!(should_install_update(&base, false));
+        assert!(should_install_update(&base, true));
+
+        let same = UpdateInfo {
+            latest_version: "0.1.2".into(),
+            update_available: false,
+            ..base.clone()
+        };
+        assert!(!should_install_update(&same, false));
+        assert!(should_install_update(&same, true));
+
+        let older = UpdateInfo {
+            latest_version: "0.1.1".into(),
+            update_available: false,
+            ..base
+        };
+        assert!(!should_install_update(&older, false));
+        assert!(!should_install_update(&older, true));
+    }
+
+    #[test]
+    fn sha256_file_hashes_downloaded_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("asset");
+        fs::write(&path, b"abc").unwrap();
+        assert_eq!(
+            sha256_file(&path).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

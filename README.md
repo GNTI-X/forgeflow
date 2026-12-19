@@ -2,7 +2,7 @@
 
 **Universal engineering workflow + durable project memory for every coding agent.**
 
-One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: evidence-first codebase onboarding, phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, and an MCP server.
+One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: evidence-first codebase onboarding, phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, an MCP server, sanitized upstream feedback drafting, and update notices that always ask the user first.
 
 > **Fastest path:** paste the [agent setup prompt](#let-your-agent-set-it-up) into your coding agent — it installs ForgeFlow, initializes the repository, and runs `/onboard` for you. Prefer manual steps? See [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md).
 
@@ -21,7 +21,7 @@ ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a ne
 ```mermaid
 flowchart LR
   subgraph Setup["forgeflow init / forgeflow connect"]
-    A[Detect agents] --> B[Install 12 skills incl. /onboard & /handoff]
+    A[Detect agents] --> B[Install 13 skills incl. /onboard, /handoff & /feedback]
     A --> C[Inject AGENTS.md managed block]
     A --> D[Wire MCP + hooks per agent]
     A --> E[Create .workflow/ state]
@@ -43,10 +43,11 @@ flowchart LR
 ### The cross-session memory loop
 
 1. **Bootstrap**: every session's `AGENTS.md` tells the agent to read `AGENTS.md` + `.workflow/ACTIVE.md` first. `ACTIVE.md` is a bounded rolling window (≤120 lines) of active work, recently shipped items, and the next step — no matter how large the tracker grows.
-2. **Work**: the agent onboards the codebase (`/onboard`), then follows the phase skills (`/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs; `/handoff` when switching agents or harnesses; `/audit` only for a quick `AGENTS.md`-only refresh).
+2. **Work**: the agent onboards the codebase (`/onboard`), then follows the phase skills (`/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs; `/handoff` when switching agents or harnesses; `/feedback` for upstream bug reports and feature requests; `/audit` only for a quick `AGENTS.md`-only refresh).
 3. **Record**: state transitions are appended to `.workflow/tracker.jsonl` (`forgeflow track add` / `update`), with a per-feature spec scaffolded under `.workflow/plans/NNN-slug.md`.
 4. **Recall**: when an agent needs a past decision, it runs `forgeflow search "<query>"` or calls the `context_search` MCP tool instead of loading raw logs into context.
 5. **Share & hand off**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`. `forgeflow handoff` also reads each installed harness's local session store read-only so an agent in OpenCode can see exactly where Antigravity, Claude Code, Codex, or Copilot stopped and continue from there.
+6. **Improve & stay current**: `/feedback` drafts a sanitized, repository-grounded issue for `GNTI-X/forgeflow`, searches existing issues first, and posts only after the user approves the exact title and body (vulnerabilities go to the private advisory form). When a newer release exists, `forgeflow status --compact`, MCP `initialize` instructions / `project_status`, and `forgeflow doctor` tell the agent to ask the user before running `forgeflow update` — updates are never silent.
 
 ### What lands in your repo
 
@@ -100,21 +101,37 @@ Nothing is committed or pushed, application code is not modified, and user-autho
 
 ### Install the binary
 
-```bash
-# Linux / macOS install script
-curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh
+Every release ships prebuilt binaries for macOS, Linux, and Windows, so no local compile is needed — including the ONNX-enabled CLI and the native desktop Mission Control app:
 
-# Or via npx (downloads the prebuilt native binary)
+```bash
+# Default CLI (hash + FTS5 indexer) — Linux / macOS / Windows
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh
+irm https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1 | iex   # Windows PowerShell
+
+# ONNX-enabled CLI (EmbeddingGemma 2 in-process, statically linked; installed as `forgeflow`)
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh -s -- --onnx
+# or: ... | FORGEFLOW_ONNX=1 sh
+$env:FORGEFLOW_ONNX = "1"; irm https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1 | iex
+
+# Desktop Mission Control (installed as `forgeflow-desktop`)
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh -s -- --desktop
+$env:FORGEFLOW_DESKTOP = "1"; irm https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1 | iex
+
+# Or via npx (downloads the matching prebuilt native binary + verifies SHA256SUMS)
 npx @gnti-x/forgeflow init
+FORGEFLOW_ONNX=1 npx @gnti-x/forgeflow init        # ONNX-enabled CLI
+npx --package @gnti-x/forgeflow forgeflow-desktop # desktop launcher
 
 # Pin a version or install directory with the shell installer
-curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | FORGEFLOW_VERSION=0.1.2 sh
 
 # Or from source
 cargo install --path crates/cli
 # With in-process EmbeddingGemma 2 ONNX embeddings:
 cargo install --path crates/cli --features onnx
 ```
+
+Installers verify the release's `SHA256SUMS` entry before installing. The default CLI asset is `forgeflow-<target>`, the ONNX build is `forgeflow-onnx-<target>`, and the desktop app is `forgeflow-desktop-<target>` (`.exe` on Windows).
 
 ### Initialize a project
 
@@ -244,12 +261,14 @@ args = ["mcp"]
 | `comments_resolve` | Move a comment between `open` and `resolved` (default `resolved`) without replying |
 | `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
 | `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
-| `project_status` | Compact project health: depth, active/shipped counts, line budgets, onboarding readiness (complete, ready/total, issues, next step) |
+| `project_status` | Compact project health: depth, active/shipped counts, line budgets, onboarding readiness (complete, ready/total, issues, next step), and cached update status (`update.available`, `latest_version`, `release_url`, `notice` telling the agent to ask the user before updating) |
 | `onboarding_report` | Read-only onboarding recon: readiness of the five context files (placeholder, template, and budget checks) plus manifests, package scripts, languages, test files, configs, CI workflows, env key names (never values), docs, and git state |
 | `handoff_brief` | Read-only cross-harness handoff: latest user request, assistant stopping point, resume hint per local harness (OpenCode, Claude Code, Codex, Antigravity, Copilot) + tracker/git state; `write=true` saves gitignored `.workflow/HANDOFF.md` |
 | `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser; optional `tab` (`board|context|history`), `file`, and `item` arguments deep-link to a view, context file, or tracker item drawer |
 
-If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow onboard`, `forgeflow status`, `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` (with `--tab`, `--file`, and `--item` deep links) for the browser view.
+MCP `initialize` also returns `instructions` covering the project workflow, the `/feedback` approval rule, and — when a newer ForgeFlow release exists — a notice to inform the user and ask whether they want to update before running `forgeflow update`.
+
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow onboard`, `forgeflow status`, `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve`, `forgeflow handoff` for cross-harness continuity, `forgeflow feedback` for upstream issues, `forgeflow update --check`, and `forgeflow board --open` (with `--tab`, `--file`, and `--item` deep links) for the browser view.
 
 ---
 
@@ -276,6 +295,8 @@ forgeflow handoff --write                 # save the gitignored local .workflow/
 forgeflow index                           # BLAKE3 incremental re-index
 forgeflow search "idempotency credits"    # hybrid semantic + FTS5 recall
 forgeflow upgrade                         # refresh skills, hooks, MCP configs, AGENTS.md, board
+forgeflow feedback --kind feature --title "..." --body-file draft.md --print-url  # sanitized GitHub issue draft
+forgeflow update --check                  # is a newer release available? (never installs by itself)
 forgeflow projects                        # all tracked projects on this machine
 ```
 
@@ -297,6 +318,7 @@ Installed as complete skill directories into each agent's skills directory (the 
 | `/sync` | Reconcile `AGENTS.md`, `ACTIVE.md`, specs, and incrementally re-index |
 | `/debug` | Systematic bug investigation and fix loop |
 | `/handoff` | Check where another local harness stopped (OpenCode, Claude Code, Codex, Antigravity, Copilot) and continue from its exact stopping point; keep handoff notes local |
+| `/feedback` | Draft a repository-grounded, sanitized upstream bug report or feature request for `GNTI-X/forgeflow`; search existing issues first, show the exact title/body, submit only after explicit user approval (via `gh` or a prefilled GitHub form), and route vulnerabilities to the private security advisory form |
 
 ### Where the security audit fits
 
@@ -307,6 +329,37 @@ Installed as complete skill directories into each agent's skills directory (the 
 - **Findings are private**: ForgeFlow creates `.workflow/.gitignore` with `security/` and `reviews/`, so reports, baselines, SARIF/JSON files, and sensitive review notes are never committed. `forgeflow doctor` verifies the ignore rules. Only record that an audit ran and its non-sensitive outcome in the tracker.
 
 The bundled skill is Cloudflare's MIT-licensed [`security-audit`](https://github.com/cloudflare/security-audit-skill) skill, pinned and vendored with its license and a small ForgeFlow integration note; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Updates & upstream feedback
+
+ForgeFlow checks GitHub Releases for a newer version at most once every 24 hours (cached in `~/.cache/forgeflow/update-check.json`, with a short failure retry window). It **never updates silently**: when a newer release exists, the notice tells the coding agent to inform the user and ask before updating.
+
+- **Where notices appear**: `forgeflow status --compact` (used by the Claude Code `SessionStart` hook), `forgeflow doctor`, MCP `initialize` instructions, and the MCP `project_status` result (`update.available`, `update.latest_version`, `update.release_url`, `update.notice`). The managed block in `AGENTS.md` states the same rule: ask the user first, never update without approval.
+- **Updating**: after the user approves, `forgeflow update` downloads the matching release asset (the ONNX asset when the running binary was built with the `onnx` feature, otherwise the default CLI), verifies its `SHA256SUMS` entry, and atomically replaces the installed binary; then run `forgeflow upgrade` to refresh embedded skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, and `board.html`.
+- **Checking manually**: `forgeflow update --check [--json]` reports whether a newer release exists without installing it. `forgeflow update --force` reinstalls the latest release (same version) without ever downgrading to an older cached version.
+- **Opting out / custom feeds**: set `FORGEFLOW_DISABLE_UPDATE_CHECK=1` to skip automatic checks, and `FORGEFLOW_UPDATE_FEED` to point at another GitHub Releases API, npm registry `latest`, or plain-version feed.
+
+### Upstream feedback
+
+`/feedback` (the 13th embedded skill) and `forgeflow feedback` prepare bug reports and feature requests for `GNTI-X/forgeflow`:
+
+```bash
+# Draft and inspect the prefilled GitHub form URL (nothing is posted)
+forgeflow feedback --kind feature --title "Add ..." --body-file /tmp/feedback.md --print-url
+forgeflow feedback --kind bug --title "Crash on ..." --body-file - --json   # read the draft from stdin
+
+# After showing the user the exact title/body and getting explicit approval:
+forgeflow feedback --kind bug --title "Crash on ..." --body-file /tmp/feedback.md --submit   # via gh
+forgeflow feedback --kind feature --title "Add ..." --body-file /tmp/feedback.md --open     # prefilled browser form
+```
+
+- **Repository-grounded & sanitized**: the skill starts from real command output, installed version, install method, platform, and code references. The helper rejects missing or unknown template sections, invalid dropdown choices, and obvious secrets (GitHub/npm/Slack tokens, cloud keys, API keys, private key blocks). Review the draft for private repo names, customer data, internal hostnames, and `.env` values before submitting.
+- **Duplicate search first**: the skill searches existing issues with `gh issue list --repo GNTI-X/forgeflow --state all --search "<keywords>" --limit 20` and links matching threads instead of filing duplicates.
+- **Explicit approval before posting**: never submits, opens, or posts without the user approving the exact final title and body. `--open` prefills the GitHub issue form in the browser (the user clicks Submit); `--submit` runs `gh issue create --repo GNTI-X/forgeflow` and prints the created issue URL.
+- **Private security routing**: vulnerabilities must never go into a public issue. Report them at <https://github.com/GNTI-X/forgeflow/security/advisories/new> with the affected version, impact, and minimal reproduction.
+- **Template validation**: section headings must match `.github/ISSUE_TEMPLATE/feature_request.yml` or `bug_report.yml`; bug drafts autofill `forgeflow <version>` and `<os> <arch>` when omitted, and drafts too long for a URL fall back to a title-only form URL (use `--submit` for the full body).
 
 ---
 
@@ -366,7 +419,7 @@ forgeflow handoff --json                            # structured output for tool
 - **Incremental only**: files are hashed with BLAKE3; modified/new files are re-embedded, deleted paths pruned, unchanged files skipped.
 - **What gets indexed**: `.workflow/`, `AGENTS.md`, `docs/`, `design.md` — small, high-signal project context, not source code.
 
-> Note: the prebuilt release binary is built without `--features onnx` (hash + FTS5 fallback). Build from source with `--features onnx` for EmbeddingGemma 2 inference. Check model readiness with `forgeflow doctor`.
+> Note: the default prebuilt release binary uses the hash + FTS5 fallback. The release also ships `forgeflow-onnx-<target>` (Linux x86_64/ARM64, macOS ARM64, Windows x64; no Intel macOS build from upstream `ort-sys`) with EmbeddingGemma 2 ONNX Runtime statically linked in — install it with `install.sh --onnx` / `install.ps1 -Onnx` (or `FORGEFLOW_ONNX=1`), `FORGEFLOW_ONNX=1 npx @gnti-x/forgeflow ...`, or `cargo install --path crates/cli --features onnx`. Check model readiness with `forgeflow doctor`.
 
 ---
 
@@ -453,7 +506,14 @@ A native GPU-rendered multi-project dashboard built on [`anomalyco/rune`](https:
 - **Keyboard shortcuts** — `/` focuses search (file filter on Context), `1`/`2`/`3` switch Board/History/Context, `R` refreshes, `n` clears filters and returns to the board, and `Esc` unwinds the topmost surface in order: task drawer → reply editor → held quote → notice (works even while an input is focused).
 - **Screenshots without a display** — `--snap <png> --scene <default|drawer|filtered|history|context|inbox|empty> --size 1440x1000`; launch deep-link flags work with `--snap` too.
 
+Prebuilt desktop binaries are published with every release (`forgeflow-desktop-<target>`, `.exe` on Windows) for Linux x86_64, macOS arm64/x64, and Windows x64:
+
 ```bash
+# No local compile needed
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh -s -- --desktop
+npx --package @gnti-x/forgeflow forgeflow-desktop
+
+# Or from source
 cd desktop && cargo run
 # Isolated registry/screenshots:
 XDG_CONFIG_HOME=/tmp/forgeflow-demo-config cargo run -- --snap /tmp/desktop.png --scene default
@@ -481,10 +541,12 @@ cargo run -- --item F-004
 | `forgeflow init` | Initialize skills, `AGENTS.md` block, MCP configs, hooks, tracker, board, optional indexer |
 | `forgeflow connect` | Wire/re-wire MCP config into detected or chosen agents (`--agents`, `--all-agents`, `--global`) |
 | `forgeflow mcp` | Run the MCP stdio server |
-| `forgeflow status [--compact]` | Show project health and onboarding readiness; `--compact` is used by session-start hooks |
+| `forgeflow status [--compact]` | Show project health, onboarding readiness, and an update notice (telling the agent to ask the user) when a newer release exists; `--compact` is used by session-start hooks |
 | `forgeflow onboard [--json] [--check]` | Read-only codebase recon (manifests, scripts, languages, tests, CI, configs, env key names, docs, git) + five-file onboarding readiness; `--check` exits non-zero until complete |
-| `forgeflow doctor` | Check managed block, onboarding readiness, line budgets, private ignores, and MCP config wiring |
-| `forgeflow upgrade` | Idempotently refresh skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, board |
+| `forgeflow doctor` | Check managed block, onboarding readiness, line budgets, private ignores, MCP config wiring, indexer state, and update availability |
+| `forgeflow upgrade` | Idempotently refresh skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, board (does not replace the binary) |
+| `forgeflow update [--check] [--force] [--json]` | Ask-before-update binary updater: checks for a newer release and, with user approval, downloads the matching asset, verifies `SHA256SUMS`, and replaces the running binary. `--check` only reports; `--force` reinstalls the latest |
+| `forgeflow feedback --kind feature\|bug --title T (--body B \| --body-file F) [--print-url] [--open] [--submit] [--json]` | Validate and sanitize an upstream issue draft matching the GitHub issue form, build a prefilled form URL, open it in the browser, or submit after explicit user approval with `gh` |
 | `forgeflow track add <title>` | Create item + spec plan (`--phase`, `--agent`, `--notes`, `--with-plan`) |
 | `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
 | `forgeflow track list` | List projected items, optionally `--phase` |
@@ -512,18 +574,18 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 | `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, deterministic onboarding recon + anti-placeholder readiness checks, sharded tracker, project registry, static board generation, shared context-file discovery/reader, highlight-to-agent comment backlog, read-only harness session adapters and cross-harness handoff briefs |
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
-| `assets/` | Canonical `SKILL.md` workflows (12 skills including `/onboard` and `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` / design templates, hooks, `board.html` |
+| `assets/` | Canonical `SKILL.md` workflows (13 skills including `/onboard`, `/handoff`, and `/feedback`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` / design templates, hooks, `board.html` |
 | `docs/` | [Agent setup prompt](docs/AGENT_SETUP.md), release checklist, third-party license texts, screenshots |
 | `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard with the shared context browser and comment inbox (excluded from default workspace build) |
-| `npm/` | Thin `npx` launcher for the prebuilt binary |
+| `npm/` | Thin `npx` launchers (`forgeflow` and `forgeflow-desktop`) that verify `SHA256SUMS` and run prebuilt binaries |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |
 | `.github/workflows/` | CI (fmt, clippy, tests on Linux/macOS/Windows) and tag-triggered release builds |
 
 ## Releases, packages & verification
 
-- **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): Linux x86_64/ARM64, macOS ARM64/x86_64, Windows x86_64, plus `SHA256SUMS` and auto-generated release notes.
-- **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.0` or `v0.1.0`) and verify the `SHA256SUMS` entry when present.
-- **npm launcher**: `@gnti-x/forgeflow` downloads the matching release binary and caches it under `~/.cache/forgeflow/v<version>/`.
+- **GitHub Releases** are cut from `v*` tags via [`.github/workflows/release.yml`](.github/workflows/release.yml): default CLI (`forgeflow-<target>`) for Linux x86_64/ARM64, macOS ARM64/x86_64, and Windows x86_64; ONNX-enabled CLI (`forgeflow-onnx-<target>`) for Linux x86_64/ARM64, macOS ARM64, and Windows x86_64 (upstream `ort-sys` has no Intel macOS ONNX Runtime build); and desktop Mission Control (`forgeflow-desktop-<target>`) for Linux x86_64, macOS ARM64/x86_64, and Windows x86_64 — plus `SHA256SUMS` and auto-generated release notes. The embedded ONNX Runtime is statically linked into each `forgeflow-onnx-*` binary.
+- **Installers** (`scripts/install.sh`, `scripts/install.ps1`) support `FORGEFLOW_VERSION` (e.g. `0.1.2` or `v0.1.2`), `--onnx`/`-Onnx` (or `FORGEFLOW_ONNX=1`), and `--desktop`/`-Desktop` (or `FORGEFLOW_DESKTOP=1`), and verify the `SHA256SUMS` entry before installing.
+- **npm launchers**: `@gnti-x/forgeflow` downloads the matching release binary (verifying `SHA256SUMS`) and caches it under `~/.cache/forgeflow/v<version>/`; set `FORGEFLOW_ONNX=1` to run the ONNX asset. The package also exposes the `forgeflow-desktop` bin for the desktop app.
   - **GitHub Packages** (automatic on every release): `npm install -g @gnti-x/forgeflow --registry=https://npm.pkg.github.com` (with a `read:packages` token, or `GITHUB_TOKEN` in Actions).
   - **npmjs** (automatic via npm trusted publishing / OIDC): `npx @gnti-x/forgeflow init`.
 - **Versioning**: SemVer; `Cargo.toml` (`[workspace.package].version`), `desktop/Cargo.toml`, `npm/package.json`, and the release tag are enforced to match by `scripts/check-versions.sh`. Use `scripts/bump-version.sh <x.y.z>` to bump all three and refresh both lockfiles.

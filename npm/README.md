@@ -1,6 +1,6 @@
 # @gnti-x/forgeflow (npx launcher)
 
-Thin zero-dependency Node.js launcher that downloads the matching prebuilt native Rust binary for **ForgeFlow** from GitHub Releases and runs it seamlessly.
+Thin zero-dependency Node.js launcher that downloads the matching prebuilt native Rust binary for **ForgeFlow** from GitHub Releases, verifies its `SHA256SUMS` entry, and runs it seamlessly.
 
 ## Usage
 
@@ -8,7 +8,27 @@ Thin zero-dependency Node.js launcher that downloads the matching prebuilt nativ
 npx @gnti-x/forgeflow init
 npx @gnti-x/forgeflow connect
 npx @gnti-x/forgeflow doctor
+
+# ONNX-enabled CLI (EmbeddingGemma 2 statically linked in)
+FORGEFLOW_ONNX=1 npx @gnti-x/forgeflow init
+
+# Desktop Mission Control
+npx --package @gnti-x/forgeflow forgeflow-desktop
 ```
+
+Installing globally (`npm install -g @gnti-x/forgeflow`) exposes both `forgeflow` and `forgeflow-desktop`.
+
+## Prebuilt assets
+
+| Platform | Default CLI | ONNX CLI | Desktop |
+| --- | --- | --- | --- |
+| Linux x64 | `forgeflow-x86_64-unknown-linux-gnu` | `forgeflow-onnx-x86_64-unknown-linux-gnu` | `forgeflow-desktop-x86_64-unknown-linux-gnu` |
+| Linux arm64 | `forgeflow-aarch64-unknown-linux-gnu` | `forgeflow-onnx-aarch64-unknown-linux-gnu` | — (build from source) |
+| macOS arm64 | `forgeflow-aarch64-apple-darwin` | `forgeflow-onnx-aarch64-apple-darwin` | `forgeflow-desktop-aarch64-apple-darwin` |
+| macOS x64 | `forgeflow-x86_64-apple-darwin` | — (no upstream ONNX build) | `forgeflow-desktop-x86_64-apple-darwin` |
+| Windows x64 | `forgeflow-x86_64-pc-windows-msvc.exe` | `forgeflow-onnx-x86_64-pc-windows-msvc.exe` | `forgeflow-desktop-x86_64-pc-windows-msvc.exe` |
+
+Binaries are cached under `~/.cache/forgeflow/v<version>/` (CLI) and `~/.cache/forgeflow/desktop-v<version>/` (desktop). Set `FORGEFLOW_ONNX=1` (or `FORGEFLOW_VARIANT=onnx`) to select the ONNX CLI asset, and `FORGEFLOW_REPO` to download from a fork. If `SHA256SUMS` is missing or the hash does not match, the launcher refuses to run the binary.
 
 ### Install from GitHub Packages
 
@@ -32,15 +52,7 @@ The package is also published to the public npm registry via npm trusted publish
 npx @gnti-x/forgeflow init
 ```
 
-### Supported platforms
-
-- Linux x64 → `forgeflow-x86_64-unknown-linux-gnu`
-- Linux arm64 → `forgeflow-aarch64-unknown-linux-gnu`
-- macOS arm64 → `forgeflow-aarch64-apple-darwin`
-- macOS x64 → `forgeflow-x86_64-apple-darwin`
-- Windows x64 → `forgeflow-x86_64-pc-windows-msvc.exe`
-
-Binaries are cached under `~/.cache/forgeflow/v<version>/`. Set `FORGEFLOW_REPO` to download from a fork. Source, docs, and security policy live at <https://github.com/GNTI-X/forgeflow>.
+Source, docs, and security policy live at <https://github.com/GNTI-X/forgeflow>. Upstream feedback: use `/feedback` or `forgeflow feedback`; report security vulnerabilities privately at <https://github.com/GNTI-X/forgeflow/security/advisories/new>.
 
 ## License
 

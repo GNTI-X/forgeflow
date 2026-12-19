@@ -18,6 +18,23 @@ Native GPU-rendered multi-project **Mission Control** for ForgeFlow, kept separa
 - **Keyboard shortcuts** — `/` focuses search (the file filter on Context), `1` / `2` / `3` switch Board / History / Context, `R` refreshes, `n` clears filters and returns to the board, and `Esc` unwinds the topmost surface in order: task drawer → reply editor → held quote → notice. This works even while a text input is focused; the composer and reply editor also have explicit **Clear** / **Cancel** buttons.
 - **Headless snapshots** — powered by Rune's `--snap` / `--scene` tooling, so agents and CI can render deterministic PNGs with no display server.
 
+## Install prebuilt binary (no local compile)
+
+Every ForgeFlow release publishes `forgeflow-desktop-<target>` for Linux x86_64 (`x86_64-unknown-linux-gnu`), macOS arm64/x64 (`aarch64-apple-darwin`, `x86_64-apple-darwin`), and Windows x64 (`x86_64-pc-windows-msvc.exe`) with a `SHA256SUMS` entry.
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh -s -- --desktop
+
+# Windows PowerShell (piped installer uses env vars; or run install.ps1 -Desktop directly)
+$env:FORGEFLOW_DESKTOP = "1"; irm https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1 | iex
+
+# Or via npx
+npx --package @gnti-x/forgeflow forgeflow-desktop
+```
+
+The installer places `forgeflow-desktop` in `~/.local/bin` (or `$FORGEFLOW_INSTALL_DIR`). Linux builds link dynamically against system Vulkan/Wayland/X11 libraries; if a minimal machine lacks them, install your distro's `libvulkan`, `libwayland`, and `libxkbcommon` packages. On headless servers, use `--snap` with `cargo run` / the built binary.
+
 ## Running locally
 
 ```bash
@@ -37,6 +54,8 @@ Deep-link examples:
 cargo run -- --tab context --file AGENTS.md
 cargo run -- --item F-004
 cargo run -- --file AGENTS.md --item F-004   # item drawer over the Context view
+cargo run -- --version                       # print the desktop version without opening a window
+cargo run -- --help                          # list launch, deep-link, and snapshot flags
 ```
 
 The minimum window size is `1040×680`; the default is `1440×1000`. Run the state tests with `cargo test`.

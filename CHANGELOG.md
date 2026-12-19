@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-19
+
+### Added
+
+- **`/feedback` skill + `forgeflow feedback` helper**: the 13th embedded skill drafts repository-grounded upstream bug reports and feature requests for `GNTI-X/forgeflow`, searches existing issues first (`gh issue list --repo GNTI-X/forgeflow --state all --search ...`), and requires explicit user approval of the exact title and body before posting. `forgeflow feedback --kind feature|bug --title ... (--body ... | --body-file <path|->)` validates the `###` sections against `.github/ISSUE_TEMPLATE/{feature_request,bug_report}.yml`, enforces dropdown choices (`Area`, install method), normalizes `feat:`/`bug:` title prefixes, autofills bug version and OS/architecture, rejects obvious secrets (GitHub/npm/Slack tokens, cloud/API keys, private key blocks) with private advisory guidance, renders a prefilled GitHub issue-form URL (`--print-url`, `--open`, title-only fallback when the draft is too long for a URL), emits JSON (`--json`), and submits only on explicit `--submit` via `gh issue create`. Security vulnerabilities are routed to the private advisory form (<https://github.com/GNTI-X/forgeflow/security/advisories/new>) and never to public issues.
+- **Ask-before-update notifications**: new `forgeflow-core::update` module performs a cached GitHub Releases check (24h success TTL, short failure retry, `~/.cache/forgeflow/update-check.json`, `curl` with a 2s timeout, SemVer comparison, `FORGEFLOW_UPDATE_FEED`/`FORGEFLOW_CACHE_DIR`/`FORGEFLOW_DISABLE_UPDATE_CHECK` overrides). When a newer release exists, an agent-facing notice tells the coding agent to inform the user and ask whether to update — never updating silently — and appears in `forgeflow status --compact`, `forgeflow doctor`, MCP `initialize` `instructions`, and MCP `project_status` (`update.available`, `latest_version`, `release_url`, `notice`). The `AGENTS.md` managed block states the same approval rule.
+- **`forgeflow update [--check] [--force] [--json]`**: user-approved binary updater. Downloads the matching release asset (ONNX asset when the running binary was built with `--features onnx`, default CLI otherwise), verifies the asset against the release `SHA256SUMS` (SHA-256 via `sha2`), and atomically replaces `current_exe` (`.old.exe` swap-and-restore on Windows), with clear guidance for read-only install directories. `--check` reports availability only; `forgeflow upgrade` remains the project assets refresh.
+- **Prebuilt ONNX release assets**: the release workflow now builds `forgeflow-onnx-<target>` for Linux x86_64/aarch64, macOS arm64 (CoreML), and Windows x64 (DirectML) (`--features onnx`, ONNX Runtime statically linked via `ort-sys`; no Intel macOS ONNX build because upstream `ort-sys` 2.0.0-rc.13 has no `x86_64-apple-darwin` runtime), so users no longer need a slow local ONNX compile.
+- **Prebuilt desktop release assets**: the release workflow builds `forgeflow-desktop-<target>` for Linux x86_64, macOS arm64/x64, and Windows x64 from `desktop/` and publishes it with the release; `SHA256SUMS` now covers all default, ONNX, and desktop assets.
+- **Installer & npx support for the new assets**: `scripts/install.sh` (`--onnx`, `--desktop`, `FORGEFLOW_ONNX`, `FORGEFLOW_DESKTOP`), `scripts/install.ps1` (`-Onnx`, `-Desktop`, matching env vars), and the npm launchers (`FORGEFLOW_ONNX=1`, new `forgeflow-desktop` bin + `bin/forgeflow-desktop.js`) download the right prebuilt asset and verify its `SHA256SUMS` entry (Node `crypto` SHA-256; checksum mismatch or missing manifest aborts).
+- **Release/agent docs**: README, `docs/AGENT_SETUP.md`, `docs/RELEASING.md`, `desktop/README.md`, `npm/README.md`, `llms.txt`, and `AGENTS.md` document the feedback flow, update approval behavior, prebuilt ONNX/desktop assets, installer flags, and 13 embedded skills; the managed `AGENTS.md` block now tells agents how to handle update notices and upstream feedback.
+
+### Changed
+
+- `npm/package.json` now exposes the `forgeflow-desktop` binary and includes `bin/forgeflow-desktop.js` in the published files; launchers cache binaries under `~/.cache/forgeflow/v<version>/` (CLI) and `desktop-v<version>/` (desktop).
+- `status`, `doctor`, and MCP `project_status` include update awareness; MCP `initialize` returns `instructions` describing the workflow, feedback approval rule, and any available update.
+
 ## [0.1.1] - 2026-12-19
 
 ### Added

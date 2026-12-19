@@ -96,9 +96,130 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-onnx:
+    name: Build ONNX ${{ matrix.target }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: forgeflow
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            bin: forgeflow
+            cross: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: forgeflow
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: forgeflow.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: onnx-${{ matrix.target }}
+      - name: Install Linux ARM64 cross toolchain
+        if: matrix.cross == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      - name: Build ONNX release binary (Linux ARM64 cross)
+        if: matrix.cross == true
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-g++
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
+          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+        run: cargo build --release --locked --package forgeflow --features onnx --target ${{ matrix.target }}
+      - name: Build ONNX release binary
+        if: matrix.cross != true
+        run: cargo build --release --locked --package forgeflow --features onnx --target ${{ matrix.target }}
+      - name: Resolve asset name
+        id: asset
+        shell: bash
+        run: |
+          name="forgeflow-onnx-${{ matrix.target }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then name="${name}.exe"; fi
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+      - name: Stage release artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ steps.asset.outputs.name }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.asset.outputs.name }}
+          path: dist/${{ steps.asset.outputs.name }}
+          if-no-files-found: error
+          retention-days: 7
+
+  build-desktop:
+    name: Build desktop ${{ matrix.target }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: forgeflow-desktop
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: forgeflow-desktop
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bin: forgeflow-desktop
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: forgeflow-desktop.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Linux desktop build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libvulkan-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+          key: desktop-${{ matrix.target }}
+      - name: Build desktop release binary
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: cargo build -j 2 --release --locked --manifest-path desktop/Cargo.toml --target ${{ matrix.target }}
+      - name: Resolve asset name
+        id: asset
+        shell: bash
+        run: |
+          name="forgeflow-desktop-${{ matrix.target }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then name="${name}.exe"; fi
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+      - name: Stage release artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "desktop/target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ steps.asset.outputs.name }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.asset.outputs.name }}
+          path: dist/${{ steps.asset.outputs.name }}
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, build-onnx, build-desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write

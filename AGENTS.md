@@ -13,8 +13,8 @@ ForgeFlow is an open-source Rust CLI, universal Agent Skills suite (including ev
 - **Run Rune desktop dashboard**: `cd desktop && cargo run`
 
 ## Who Owns What
-- `assets/`: Canonical `SKILL.md` workflows (12 skills incl. `/onboard`), the vendored Cloudflare `security-audit` skill, hook templates, `AGENTS.md` / design templates, and `board.html`.
-- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, deterministic onboarding recon + five-file anti-placeholder readiness checks, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator, shared context-file discovery/reader, highlight-to-agent comment backlog in `.workflow/comments.json`, read-only harness session adapters + handoff briefs). Zero GPU/ML dependencies.
+- `assets/`: Canonical `SKILL.md` workflows (13 skills incl. `/onboard`, `/handoff`, `/feedback`), the vendored Cloudflare `security-audit` skill, hook templates, `AGENTS.md` / design templates, and `board.html`.
+- `crates/core`: Pure Rust workflow engine (agent detection/installation, managed-block `AGENTS.md` injection, deterministic onboarding recon + five-file anti-placeholder readiness checks, sharded JSONL tracker + capped `ACTIVE.md`, global project registry, static board generator, shared context-file discovery/reader, highlight-to-agent comment backlog in `.workflow/comments.json`, read-only harness session adapters + handoff briefs, upstream feedback draft validation/sanitization, cached update checks with ask-first notices). Zero GPU/ML dependencies.
 - `crates/indexer`: BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), and JSON-RPC 2.0 MCP stdio server.
 - `crates/cli`: Fast single binary (<5ms startup) embedding `assets/`.
 - `desktop/`: Isolated optional `anomalyco/rune` multi-project Mission Control UI with the shared context browser, highlight-to-agent inbox, deep-link launch args, and headless scenes (excluded from default workspace build).
