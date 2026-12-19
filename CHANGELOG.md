@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Copy-paste agent setup prompt**: [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) and the README **Let your agent set it up** section provide a self-contained prompt that installs ForgeFlow if needed, runs `forgeflow init`, follows the installed `/onboard` skill to populate all five context files, and verifies `forgeflow onboard --check` before reporting back. Includes a one-line URL variant, manual setup commands, what gets added to the repo, troubleshooting, and a root [`llms.txt`](llms.txt) for agent entry.
 - **Evidence-first codebase onboarding**: new `/onboard` skill (12th skill) plus deterministic `forgeflow onboard [--json] [--check]` recon and readiness checks. `/onboard` inspects manifests, source, config, CI, tests, styles/tokens, and git history; infers everything the repository proves; asks the user at most five concise questions for non-inferable product intent/users/non-goals/constraints; then populates `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` with verified, project-specific detail. Validation flags `TBD` tokens, starter/template markers, untouched design templates, missing managed blocks, over-budget `AGENTS.md`, missing files, and too-brief files; `--check` exits non-zero until complete. `/audit` remains as a lean compatibility refresh for `AGENTS.md`-only work.
 - **Onboarding surface everywhere**: `forgeflow status [--compact]` and `forgeflow doctor` show onboarding readiness; MCP adds `onboarding_report` (read-only structured recon: manifests, package scripts, languages, test counts, configs, CI, env key names with values never read, docs, git state) and extends `project_status` with `onboarding_complete`, `onboarding_ready`, `onboarding_total`, `onboarding_issues`, and `onboarding_next_step`. `forgeflow init` and brownfield `.workflow/ACTIVE.md` now direct users to `/onboard`; starter `AGENTS.md` and `DESIGN.template.md` carry explicit onboarding/template markers.
 - **Scope context file**: `.workflow/scope/scope.md` is discovered as kind `scope` across CLI, Notice Board, desktop Context tab, and MCP; `/scope` builds on the `/onboard` baseline.
@@ -38,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notice Board Context tab** is now a three-column context browser (file rail, rendered paper, details + Agent inbox) with highlight-to-comment composer, inbox filters, inline replies, resolve/reopen, copy-for-agent, static-board live prompt, and URL-synced deep links. On narrow screens the file rail becomes a horizontal scroller and the columns stack.
 - **Desktop Context tab** is now the same three-column browser with the full inbox workflow, sticky composer, deep-link launch args, and open-comment badge; polling watches tracker, comments, and selected context file. Headless scenes now include `context` and `inbox`.
 - `.workflow/.gitignore` (maintained by `init`/`upgrade`) now also ignores `comments.json`; `.workflow/board-data.js` reflects context files, comments, and `open_comments` for static boards.
+
+### Fixed
+
+- **Managed block detection when docs mention the markers**: `forgeflow init`/`upgrade` and `forgeflow doctor` only recognize `<!-- forgeflow:start -->` / `<!-- forgeflow:end -->` when each marker sits on its own line. Inline mentions of the markers in prose (such as an `AGENTS.md` invariant explaining the non-destructive injection rule) no longer get sliced through or mistaken for a managed block. Shared `managed_block_range` helper used by injection, doctor, and onboarding readiness.
 
 ## [0.1.0] - 2026-12-18
 

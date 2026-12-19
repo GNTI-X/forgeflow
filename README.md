@@ -4,6 +4,8 @@
 
 One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: evidence-first codebase onboarding, phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, and an MCP server.
 
+> **Fastest path:** paste the [agent setup prompt](#let-your-agent-set-it-up) into your coding agent — it installs ForgeFlow, initializes the repository, and runs `/onboard` for you. Prefer manual steps? See [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md).
+
 ---
 
 ## Mission Control
@@ -74,13 +76,35 @@ README.md                       # product overview + verified quickstart (/onboa
 
 ## Quick start
 
+### Let your agent set it up
+
+Copy this prompt into any coding agent with shell access (OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, …) from your project root. The agent installs ForgeFlow if needed, runs `forgeflow init`, follows the installed `/onboard` skill, and verifies completion before reporting back:
+
+```text
+Set up ForgeFlow in this repository and onboard it end to end. ForgeFlow is the Apache-2.0 workflow CLI and skills suite at https://github.com/GNTI-X/forgeflow. Work autonomously, do not commit or push, and do not change application code.
+
+1. Ensure the CLI is available. Run `forgeflow --version`. If it is missing:
+   - macOS/Linux: `curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh`
+   - Windows (PowerShell): `irm https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1 | iex`
+   - The installers put the binary in `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows); add that directory to PATH or call the binary by its full path. If installation fails, fall back to `cargo install --git https://github.com/GNTI-X/forgeflow --locked forgeflow`. If you cannot install it, stop and show me the exact error.
+2. From the repository root, run `forgeflow init`. It is idempotent and non-destructive: it detects installed coding agents, installs ForgeFlow's skills (including `/onboard`), wires the ForgeFlow MCP server and hooks, adds only its managed block to `AGENTS.md`, and creates `.workflow/`. If it did not install skills for your harness, rerun `forgeflow init --all-agents`.
+3. Now execute the installed `/onboard` skill in this session. Read the `onboard/SKILL.md` that `init` installed (for example `.claude/skills/onboard/SKILL.md`, `.opencode/skills/onboard/SKILL.md`, `.cursor/skills/onboard/SKILL.md`, or `.agents/skills/onboard/SKILL.md`) and follow it exactly. In summary:
+   - Run `forgeflow onboard --json`, then inspect the repository yourself: manifests, lockfiles, source, routes/schema, config, CI, tests, styles/tokens, docs, and git history.
+   - Infer everything the code proves and cite real paths and commands; never invent facts. Ask me at most 5 concise numbered questions for what the code cannot answer, each with your best default. If I do not answer, record explicit assumptions and open questions instead of waiting or guessing.
+   - Populate `AGENTS.md` (≤170 lines; leave the `<!-- forgeflow:start -->` / `<!-- forgeflow:end -->` managed block untouched), `README.md` (keep existing voice, content, and attribution), `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` with detailed, project-specific content. Leave no `TBD`, template/starter text, or empty headings, and never copy `.env` values or secrets into any file.
+4. Verify before finishing: `forgeflow onboard --check` must exit 0 (5/5 context files ready) and `forgeflow doctor` must report `Project onboarding complete`. Fix anything flagged and rerun until both pass.
+5. Report what you installed, files written or updated, key facts you inferred, questions asked plus assumptions/open questions, and the verification output. End with the recommended next step (`/scope`) and remind me to reload or restart this harness so the newly installed skills and ForgeFlow MCP server load.
+```
+
+Nothing is committed or pushed, application code is not modified, and user-authored content outside the managed block in `AGENTS.md` plus existing `README.md` content are preserved. See [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) for the one-line URL variant, manual steps, what gets added, and troubleshooting.
+
 ### Install the binary
 
 ```bash
 # Linux / macOS install script
 curl -fsSL https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh | sh
 
-# Or via npx (downloads the prebuilt native binary)
+# Or via npx when published to npmjs (downloads the prebuilt native binary)
 npx @gnti-x/forgeflow init
 
 # Pin a version or install directory with the shell installer
@@ -489,6 +513,7 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
 | `assets/` | Canonical `SKILL.md` workflows (12 skills including `/onboard` and `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` / design templates, hooks, `board.html` |
+| `docs/` | [Agent setup prompt](docs/AGENT_SETUP.md), release checklist, third-party license texts, screenshots |
 | `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard with the shared context browser and comment inbox (excluded from default workspace build) |
 | `npm/` | Thin `npx` launcher for the prebuilt binary |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |

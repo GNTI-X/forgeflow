@@ -1,0 +1,16 @@
+# ForgeFlow
+
+> Universal engineering workflow and durable project memory for every coding agent. One Rust CLI, 12 skills, and an MCP server give OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and other AGENTS.md-aware agents evidence-first onboarding, phase workflows, a scalable tracker, a Notice Board, a shared context browser, and cross-harness handoff.
+
+## Set up ForgeFlow
+
+- [Agent setup prompt](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/docs/AGENT_SETUP.md): copy this prompt into a coding agent to install ForgeFlow, initialize the repository, populate the five context files via `/onboard`, and verify completion.
+- [README](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/README.md): quickstart, supported agents, CLI and MCP reference, Notice Board/desktop, and repository layout.
+- [Install script](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.sh): macOS/Linux binary installer.
+- [Windows installer](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/scripts/install.ps1): PowerShell binary installer.
+
+## Optional
+
+- [Contributing](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/CONTRIBUTING.md)
+- [Changelog](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/CHANGELOG.md)
+- [Release process](https://raw.githubusercontent.com/GNTI-X/forgeflow/main/docs/RELEASING.md)

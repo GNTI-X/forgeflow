@@ -7,6 +7,25 @@ pub const MANAGED_START: &str = "<!-- forgeflow:start -->";
 pub const MANAGED_END: &str = "<!-- forgeflow:end -->";
 pub const DEFAULT_LINE_BUDGET: usize = 170;
 
+/// Byte range of the first ForgeFlow managed block whose start and end markers
+/// each occupy their own line. Inline mentions of the markers in prose (for
+/// example, docs explaining the non-destructive injection invariant) are not
+/// treated as block boundaries.
+pub fn managed_block_range(content: &str) -> Option<(usize, usize)> {
+    let mut start_offset = None;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim();
+        match start_offset {
+            None if trimmed == MANAGED_START => start_offset = Some(offset),
+            Some(start) if trimmed == MANAGED_END => return Some((start, offset + line.len())),
+            _ => {}
+        }
+        offset += line.len();
+    }
+    None
+}
+
 #[derive(Debug, Clone)]
 pub struct AgentsMdResult {
     pub path: PathBuf,
@@ -59,23 +78,13 @@ pub fn inject_agents_md(
     let agents_path = root.join("AGENTS.md");
     let (final_content, created_from_starter, updated_existing_block) = if agents_path.exists() {
         let existing = fs::read_to_string(&agents_path)?;
-        if let (Some(start_idx), Some(end_idx)) =
-            (existing.find(MANAGED_START), existing.find(MANAGED_END))
-        {
-            if end_idx > start_idx {
-                let after_end = end_idx + MANAGED_END.len();
-                let mut rebuilt = String::with_capacity(existing.len() + managed_block.len());
-                rebuilt.push_str(&existing[..start_idx]);
-                rebuilt.push_str(&managed_block);
-                rebuilt.push_str(&existing[after_end..]);
-                (rebuilt, false, true)
-            } else {
-                (
-                    format!("{}\n\n{}\n", existing.trim_end(), managed_block),
-                    false,
-                    false,
-                )
-            }
+        if let Some((start_idx, end_idx)) = managed_block_range(&existing) {
+            let mut rebuilt = String::with_capacity(existing.len() + managed_block.len());
+            rebuilt.push_str(&existing[..start_idx]);
+            rebuilt.push_str(&managed_block);
+            rebuilt.push('\n');
+            rebuilt.push_str(&existing[end_idx..]);
+            (rebuilt, false, true)
         } else {
             (
                 format!("{}\n\n{}\n", existing.trim_end(), managed_block),
@@ -156,5 +165,30 @@ mod tests {
         let content2 = fs::read_to_string(&path).unwrap();
         assert_eq!(content1, content2);
         assert_eq!(content2.matches(MANAGED_START).count(), 1);
+    }
+
+    #[test]
+    fn inline_marker_mentions_are_not_treated_as_managed_blocks() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("AGENTS.md");
+        let prose = format!(
+            "# Rules\n\n1. **Non-Destructive Injection**: Never overwrite content outside `{MANAGED_START} ... {MANAGED_END}`.\n"
+        );
+        fs::write(&path, &prose).unwrap();
+
+        let first = inject_agents_md(dir.path(), 170, false).unwrap();
+        assert!(!first.created_from_starter);
+        assert!(!first.updated_existing_block);
+        let content1 = fs::read_to_string(&path).unwrap();
+        assert!(content1.starts_with(&prose));
+        assert!(content1.contains(&format!("\n{MANAGED_START}\n")));
+        assert!(content1.contains(&format!("\n{MANAGED_END}\n")));
+        assert!(content1.contains(&format!("outside `{MANAGED_START} ... {MANAGED_END}`.")));
+
+        let second = inject_agents_md(dir.path(), 170, false).unwrap();
+        assert!(second.updated_existing_block);
+        let content2 = fs::read_to_string(&path).unwrap();
+        assert_eq!(content1, content2);
+        assert!(content2.starts_with(&prose));
     }
 }
