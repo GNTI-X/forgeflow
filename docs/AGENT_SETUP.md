@@ -31,7 +31,7 @@ Read https://raw.githubusercontent.com/GNTI-X/forgeflow/main/docs/AGENT_SETUP.md
 ## What the agent does
 
 1. **Installs ForgeFlow** when `forgeflow` is not already on `PATH`: macOS/Linux use [`scripts/install.sh`](https://github.com/GNTI-X/forgeflow/blob/main/scripts/install.sh), Windows uses [`scripts/install.ps1`](https://github.com/GNTI-X/forgeflow/blob/main/scripts/install.ps1), and `cargo install` works as a source fallback.
-2. **Runs `forgeflow init`** — detects installed coding agents, installs all 12 skills (including `/onboard` and `/handoff`), wires the ForgeFlow MCP server and hooks, adds the managed block to `AGENTS.md`, and creates `.workflow/` (tracker, `ACTIVE.md`, design template, scope baseline, Notice Board).
+2. **Runs `forgeflow init`** — detects installed coding agents, installs all 13 skills (including `/onboard` and `/handoff`), wires the ForgeFlow MCP server and hooks, adds the managed block to `AGENTS.md`, and creates `.workflow/` (tracker, `ACTIVE.md`, design template, scope baseline, Notice Board).
 3. **Follows `/onboard`** — runs `forgeflow onboard --json`, inspects manifests, source, config, CI, tests, styles, docs, and git history, asks at most five questions for non-inferable intent, then writes `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` with verified project-specific content and no placeholders.
 4. **Verifies** — `forgeflow onboard --check` must exit 0 (5/5 context files ready) and `forgeflow doctor` must report `Project onboarding complete`.
 5. **Reports** — what was installed, files written, inferred facts, questions/assumptions, verification output, the next step (`/scope`), and a reminder to reload the harness so the newly installed skills and MCP server load.
@@ -40,7 +40,7 @@ Nothing is committed or pushed, application code is not modified, and user-autho
 
 ## What gets added to your repository
 
-- Skill directories for the detected agents (for example `.claude/skills/`, `.opencode/skills/`, `.cursor/skills/`, `.agents/skills/`), each with all 12 skills.
+- Skill directories for the detected agents (for example `.claude/skills/`, `.opencode/skills/`, `.cursor/skills/`, `.agents/skills/`), each with all 13 skills.
 - MCP config entries for the detected agents (`forgeflow` → `forgeflow mcp`) and supported lifecycle hooks, including the git post-commit hook.
 - `.workflow/` with `config.json`, `ACTIVE.md`, `tracker.jsonl`, `design.md`, `scope/scope.md`, `board.html`, and a `.gitignore` for private/runtime state.
 - The managed ForgeFlow block in `AGENTS.md` (appended or replaced in place; user content outside the block is never touched).

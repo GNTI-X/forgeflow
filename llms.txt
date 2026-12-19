@@ -1,6 +1,6 @@
 # ForgeFlow
 
-> Universal engineering workflow and durable project memory for every coding agent. One Rust CLI, 12 skills, and an MCP server give OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and other AGENTS.md-aware agents evidence-first onboarding, phase workflows, a scalable tracker, a Notice Board, a shared context browser, and cross-harness handoff.
+> Universal engineering workflow and durable project memory for every coding agent. One Rust CLI, 13 skills, and an MCP server give OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and other AGENTS.md-aware agents evidence-first onboarding, phase workflows, a scalable tracker, a Notice Board, a shared context browser, cross-harness handoff, sanitized upstream feedback, and update notices that ask the user before updating.
 
 ## Set up ForgeFlow
 

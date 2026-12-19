@@ -1,6 +1,6 @@
 [package]
 name = "forgeflow-desktop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "Apache-2.0"
 description = "Native GPU-rendered multi-project Mission Control dashboard for ForgeFlow, powered by anomalyco/rune."
@@ -11,7 +11,7 @@ chrono = { version = "0.4", features = ["serde"] }
 forgeflow-core = { path = "../crates/core" }
 # Pin anomalyco/rune to a verified dev commit rev (dev is never rewritten).
 # Update rev as Rune releases new snapshots.
-rune = { git = "https://github.com/anomalyco/rune", rev = "3ec230ef70d3b53e05fcc70825d5a6618ce63ff9" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "3ec230ef70d3b53e05fcc70825d5a6618ce63ff9", features = ["tooling"] }
 
 # Rune ships patched forks; Cargo does not inherit these from a dependency.
 # Keep every entry on the same URL and rev as the `rune` dependency above.

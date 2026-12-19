@@ -13,6 +13,7 @@ use forgeflow_core::onboarding::{build_onboarding_recon, onboarding_status};
 use forgeflow_core::tracker::{
     append_event, load_projected_items, next_feature_id, sync_active_md, TrackerEvent,
 };
+use forgeflow_core::update::{cached_update_info, check_for_update, update_notice, UpdateInfo};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -23,6 +24,8 @@ use std::path::Path;
 pub fn run_mcp_stdio(root: &Path) -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::stdout();
+    let update_info = check_for_update(env!("CARGO_PKG_VERSION"));
+    let instructions = mcp_instructions(update_info.as_ref());
 
     for line in stdin.lock().lines() {
         let line = line?;
@@ -49,7 +52,8 @@ pub fn run_mcp_stdio(root: &Path) -> Result<()> {
                     "serverInfo": {
                         "name": "forgeflow-mcp",
                         "version": env!("CARGO_PKG_VERSION")
-                    }
+                    },
+                    "instructions": instructions
                 }
             })),
             "notifications/initialized" => None,
@@ -246,6 +250,22 @@ pub fn run_mcp_stdio(root: &Path) -> Result<()> {
     Ok(())
 }
 
+fn mcp_instructions(update: Option<&UpdateInfo>) -> String {
+    let mut instructions = String::from(
+        "ForgeFlow project context server. Use context_search / context_files / context_read for repository context, \
+         tracker_query / tracker_log / project_status for project state, onboarding_report before /onboard, \
+         handoff_brief when switching harnesses, board_open to show the Notice Board, and comments_* for the local \
+         highlight-to-agent inbox. Keep AGENTS.md <= 170 lines and .workflow/ACTIVE.md <= 120 lines. For upstream bugs \
+         or feature requests, use the /feedback skill or `forgeflow feedback` and get explicit user approval before \
+         submitting; report security vulnerabilities only through the private GitHub security advisory form.",
+    );
+    if let Some(info) = update.filter(|info| info.update_available) {
+        instructions.push_str("\n\n");
+        instructions.push_str(&update_notice(info));
+    }
+    instructions
+}
+
 #[derive(Debug)]
 struct BoardOpenArgs {
     port: u16,
@@ -405,6 +425,22 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                 .filter(|i| i.phase == "done" || i.status == "done")
                 .count();
             let onboarding = onboarding_status(root);
+            let update = match cached_update_info(env!("CARGO_PKG_VERSION")) {
+                Some(info) => {
+                    let notice = info.update_available.then(|| update_notice(&info));
+                    json!({
+                        "available": info.update_available,
+                        "current_version": info.current_version,
+                        "latest_version": info.latest_version,
+                        "release_url": info.release_url,
+                        "notice": notice
+                    })
+                }
+                None => json!({
+                    "available": false,
+                    "current_version": env!("CARGO_PKG_VERSION")
+                }),
+            };
             let status = json!({
                 "project": cfg.project_name,
                 "depth": cfg.depth.as_str(),
@@ -417,7 +453,8 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                 "onboarding_ready": onboarding.ready,
                 "onboarding_total": onboarding.total,
                 "onboarding_issues": onboarding.issues,
-                "onboarding_next_step": onboarding.next_step
+                "onboarding_next_step": onboarding.next_step,
+                "update": update
             });
             Ok(serde_json::to_string_pretty(&status)?)
         }
@@ -880,5 +917,31 @@ mod tests {
             .unwrap()
             .iter()
             .any(|f| f["path"] == "docs/ARCHITECTURE.md" && f["exists"] == false));
+        assert!(status["update"].is_object());
+        assert_eq!(status["update"]["available"], false);
+    }
+
+    #[test]
+    fn mcp_instructions_include_update_notice_and_ask_first_rule() {
+        let base = mcp_instructions(None);
+        assert!(base.contains("get explicit user approval before submitting"));
+        assert!(!base.contains("forgeflow update"));
+
+        let info = UpdateInfo {
+            current_version: "0.1.2".into(),
+            latest_version: "0.2.0".into(),
+            update_available: true,
+            release_url: "https://github.com/GNTI-X/forgeflow/releases/tag/v0.2.0".into(),
+        };
+        let with_update = mcp_instructions(Some(&info));
+        assert!(with_update.contains("ForgeFlow v0.2.0 is available"));
+        assert!(with_update.contains("ask whether they want to update"));
+        assert!(with_update.contains("Never update without the user's approval"));
+
+        let up_to_date = UpdateInfo {
+            update_available: false,
+            ..info
+        };
+        assert!(!mcp_instructions(Some(&up_to_date)).contains("forgeflow update"));
     }
 }
