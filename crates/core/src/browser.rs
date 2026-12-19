@@ -31,6 +31,7 @@ pub fn ensure_live_board(root: &Path, port: u16) -> Result<LiveBoard> {
         bail!("Port must be between 1 and 65535");
     }
     let cfg = ProjectConfig::load(root)?;
+    let _ = crate::registry::ProjectRegistry::register_project(root, &cfg);
     if let Some(project) = live_board_project(port) {
         if project == cfg.project_name {
             return Ok(LiveBoard {
@@ -38,10 +39,14 @@ pub fn ensure_live_board(root: &Path, port: u16) -> Result<LiveBoard> {
                 started: false,
             });
         }
-        bail!(
-            "Port {port} is already serving ForgeFlow project `{project}`, not `{}`. Pass --port <port> or stop the other board.",
-            cfg.project_name
-        );
+        return Ok(LiveBoard {
+            url: format!(
+                "{}?project={}",
+                board_url(port),
+                percent_encode_component(&cfg.project_name)
+            ),
+            started: false,
+        });
     }
     if port_is_listening(port) {
         bail!(
