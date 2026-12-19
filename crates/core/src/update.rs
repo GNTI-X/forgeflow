@@ -428,6 +428,23 @@ pub fn cli_asset_name(onnx: bool) -> Option<String> {
     Some(format!("{stem}{}", env::consts::EXE_SUFFIX))
 }
 
+/// Filename of the companion runtime DLL published alongside the ONNX CLI on
+/// Windows. `ort-sys` statically links ONNX Runtime, but its DirectML build
+/// imports `DirectML.dll` at load time, so the DLL has to sit next to
+/// `forgeflow.exe` (or `forgeflow-onnx.exe`) to be found.
+pub fn onnx_companion_asset_name(target: &str) -> Option<String> {
+    (target == "x86_64-pc-windows-msvc")
+        .then(|| "forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll".to_string())
+}
+
+/// Download filename and install filename of the companion runtime DLL for
+/// the current platform, or `None` when this platform's ONNX binary is
+/// self-contained.
+pub fn onnx_companion_runtime() -> Option<(String, &'static str)> {
+    let target = release_target()?;
+    onnx_companion_asset_name(target).map(|asset| (asset, "DirectML.dll"))
+}
+
 /// Asset filename for the desktop Mission Control build.
 pub fn desktop_asset_name() -> Option<String> {
     let target = release_target()?;
@@ -615,6 +632,16 @@ mod tests {
         assert!(target_has_onnx_prebuilt("aarch64-apple-darwin"));
         assert!(target_has_onnx_prebuilt("x86_64-pc-windows-msvc"));
         assert!(!target_has_onnx_prebuilt("x86_64-apple-darwin"));
+        assert_eq!(
+            onnx_companion_asset_name("x86_64-pc-windows-msvc").as_deref(),
+            Some("forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll")
+        );
+        assert!(onnx_companion_asset_name("x86_64-unknown-linux-gnu").is_none());
+        assert!(onnx_companion_asset_name("aarch64-apple-darwin").is_none());
+        if let Some(target) = release_target() {
+            let expected = onnx_companion_asset_name(target).map(|asset| (asset, "DirectML.dll"));
+            assert_eq!(onnx_companion_runtime(), expected);
+        }
         assert!(release_asset_url("0.1.2", "forgeflow-x").ends_with("/v0.1.2/forgeflow-x"));
         assert!(release_checksums_url("0.1.2").ends_with("/v0.1.2/SHA256SUMS"));
     }

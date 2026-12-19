@@ -33,17 +33,40 @@ serde_json.workspace = true
 # CoreML on macOS (arm64 only), and DirectML on Windows. Enable the matching
 # `ort` feature so the requested feature set resolves to a published dist.
 tokenizers = { version = "0.20", default-features = false, features = ["onig"], optional = true }
-hf-hub = { version = "0.3", optional = true }
+hf-hub = { version = "0.4.3", default-features = false, features = ["ureq"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ort = { version = "=2.0.0-rc.13", optional = true, features = ["coreml"] }
+ort = { version = "=2.0.0-rc.13", optional = true, default-features = false, features = [
+    "std",
+    "ndarray",
+    "tracing",
+    "download-binaries",
+    "tls-rustls",
+    "api-27",
+    "coreml",
+] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "=2.0.0-rc.13", optional = true, features = ["directml"] }
+ort = { version = "=2.0.0-rc.13", optional = true, default-features = false, features = [
+    "std",
+    "ndarray",
+    "tracing",
+    "download-binaries",
+    "tls-rustls",
+    "api-27",
+    "directml",
+] }
 
 [target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
-ort = { version = "=2.0.0-rc.13", optional = true }
+ort = { version = "=2.0.0-rc.13", optional = true, default-features = false, features = [
+    "std",
+    "ndarray",
+    "tracing",
+    "download-binaries",
+    "tls-rustls",
+    "api-27",
+] }
 
 [dev-dependencies]
 tempfile.workspace = true

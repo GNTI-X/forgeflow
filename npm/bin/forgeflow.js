@@ -110,6 +110,15 @@ async function main() {
     await downloadVerified(asset, binPath, cacheDir);
   }
 
+  if (isWin && onnx) {
+    // The ONNX build imports DirectML.dll at load time; Windows finds it next to the exe.
+    const dllAsset = "forgeflow-onnx-x86_64-pc-windows-msvc-directml.dll";
+    const dllPath = path.join(cacheDir, "DirectML.dll");
+    if (!fs.existsSync(dllPath)) {
+      await downloadVerified(dllAsset, dllPath, cacheDir);
+    }
+  }
+
   const result = spawnSync(binPath, process.argv.slice(2), { stdio: "inherit" });
   process.exit(result.status ?? 1);
 }
