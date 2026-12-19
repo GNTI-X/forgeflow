@@ -2,7 +2,7 @@
 
 **Universal engineering workflow + durable project memory for every coding agent.**
 
-One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, and an MCP server.
+One Rust binary that gives OpenCode, Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Windsurf, Cline, and any `AGENTS.md`-aware agent the same file-backed workflow: evidence-first codebase onboarding, phase skills, cross-harness handoff, a scalable task tracker, a capped session bootstrap, a context browser with a highlight-to-agent inbox, a local Notice Board, hybrid context search, and an MCP server.
 
 ---
 
@@ -19,7 +19,7 @@ ForgeFlow keeps the agent's working memory **on disk, in your repo** — so a ne
 ```mermaid
 flowchart LR
   subgraph Setup["forgeflow init / forgeflow connect"]
-    A[Detect agents] --> B[Install 10 phase skills + /handoff]
+    A[Detect agents] --> B[Install 12 skills incl. /onboard & /handoff]
     A --> C[Inject AGENTS.md managed block]
     A --> D[Wire MCP + hooks per agent]
     A --> E[Create .workflow/ state]
@@ -41,7 +41,7 @@ flowchart LR
 ### The cross-session memory loop
 
 1. **Bootstrap**: every session's `AGENTS.md` tells the agent to read `AGENTS.md` + `.workflow/ACTIVE.md` first. `ACTIVE.md` is a bounded rolling window (≤120 lines) of active work, recently shipped items, and the next step — no matter how large the tracker grows.
-2. **Work**: the agent follows the phase skills (`/audit` → `/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs; `/handoff` when switching agents or harnesses).
+2. **Work**: the agent onboards the codebase (`/onboard`), then follows the phase skills (`/scope` → `/architect` → `/develop` → `/check` → `/test` → `/security-audit` → `/document` → `/sync`; `/debug` for bugs; `/handoff` when switching agents or harnesses; `/audit` only for a quick `AGENTS.md`-only refresh).
 3. **Record**: state transitions are appended to `.workflow/tracker.jsonl` (`forgeflow track add` / `update`), with a per-feature spec scaffolded under `.workflow/plans/NNN-slug.md`.
 4. **Recall**: when an agent needs a past decision, it runs `forgeflow search "<query>"` or calls the `context_search` MCP tool instead of loading raw logs into context.
 5. **Share & hand off**: because state lives in tracked files, another thread, agent, or clone can answer "where did we stop?" from `.workflow/ACTIVE.md` and `.workflow/tracker.jsonl`. `forgeflow handoff` also reads each installed harness's local session store read-only so an agent in OpenCode can see exactly where Antigravity, Claude Code, Codex, or Copilot stopped and continue from there.
@@ -55,6 +55,8 @@ AGENTS.md                       # your context + managed ForgeFlow block (≤170
   config.json                   # project settings, depth, installed agents, indexer mode
   ACTIVE.md                     # auto-generated rolling window (≤120 lines)
   tracker.jsonl                 # append-only event log (scales to 10k+ items)
+  design.md                     # real design system / output conventions (/onboard replaces the template)
+  scope/scope.md                # living product scope baseline (/onboard, then /scope)
   plans/NNN-slug.md             # per-feature specs
   board.html                    # zero-build static Notice Board
   board-data.js                 # generated board data (gitignored)
@@ -64,6 +66,8 @@ AGENTS.md                       # your context + managed ForgeFlow block (≤170
   security/                     # private security audit findings (gitignored)
   reviews/                      # private review findings (gitignored)
   .gitignore                    # protects runtime state, inbox, handoff, and private findings
+docs/ARCHITECTURE.md            # deep architecture reference written by /onboard
+README.md                       # product overview + verified quickstart (/onboard fills gaps)
 ```
 
 ---
@@ -105,6 +109,28 @@ forgeflow init --no-mcp --no-board
 ```
 
 `init` is idempotent and never touches user-authored content outside the `<!-- forgeflow:start --> ... <!-- forgeflow:end -->` block in `AGENTS.md` or existing keys in agent configs.
+
+### Onboard a codebase (including repos with no docs)
+
+`forgeflow init` creates the workflow scaffolding; `/onboard` fills it with verified, project-specific truth. In your coding agent run `/onboard` — or start with the deterministic, read-only recon:
+
+```bash
+forgeflow onboard                         # readiness + manifests, scripts, languages, tests, CI, env keys, git state
+forgeflow onboard --json                  # structured recon for agents and tooling
+forgeflow onboard --check                 # non-zero exit until all five context files pass validation
+```
+
+`/onboard` is evidence-first: it inspects manifests, source, routes, schema, configs, CI, tests, styles/tokens, and git history, infers everything the repository proves, and asks the user at most five concise questions for what code cannot answer (product intent, target users, non-goals, external constraints). It then writes or updates five files in detail, citing real paths/commands/tokens and never leaving template text behind:
+
+| File | What `/onboard` writes | Guardrail |
+| --- | --- | --- |
+| `AGENTS.md` | Dense agent index: product summary, verified commands, ownership map, architecture pointers, code-grounded invariants, and gotchas | ≤170 lines; managed block preserved untouched |
+| `docs/ARCHITECTURE.md` | Deep reference: component map, request/CLI flows, data model, interfaces, integrations, trust boundaries, failure modes, testing, build/deploy | Size to fit the repo; evidence paths cited |
+| `.workflow/design.md` | Real design system from code (tokens, typography, spacing, components, states, accessibility) or real CLI/API/output conventions for non-UI projects | Replaces the `DESIGN.template.md` placeholder completely |
+| `.workflow/scope/scope.md` | Living baseline: goal and current state, users, shipped capabilities, constraints/non-goals, candidate next slices, open questions, workflow depth | Read by `/scope` and shown in the context browser as kind `scope` |
+| `README.md` | Product overview and verified quickstart; existing good READMEs keep their voice and get only gap-fills or fixes | Never deletes user-authored content or attribution |
+
+**Anti-placeholder validation** is built in (`forgeflow onboard`, `forgeflow status [--compact]`, `forgeflow doctor`, MCP `onboarding_report` and `project_status`). It flags `TBD` tokens, starter/template markers, the untouched design template, a missing ForgeFlow managed block, over-budget `AGENTS.md`, missing files, and files too brief to be real documentation. Unanswered intent becomes an explicit assumption or open question — never silently invented and never left as `TBD`. A greenfield stack runs `/scope` → `/architect` → scaffold → `/onboard`; brownfield repos start with `/onboard` → `/scope`. `/audit` remains as a compatibility fast path when only `AGENTS.md` needs refreshing.
 
 ---
 
@@ -194,19 +220,21 @@ args = ["mcp"]
 | `comments_resolve` | Move a comment between `open` and `resolved` (default `resolved`) without replying |
 | `tracker_query` | Query projected tracker items (optionally filtered by phase) without loading raw JSONL |
 | `tracker_log` | Append a tracker event (phase/status/agent/notes) and refresh `ACTIVE.md` + board |
-| `project_status` | Compact project health: depth, active/shipped counts, line budgets |
+| `project_status` | Compact project health: depth, active/shipped counts, line budgets, onboarding readiness (complete, ready/total, issues, next step) |
+| `onboarding_report` | Read-only onboarding recon: readiness of the five context files (placeholder, template, and budget checks) plus manifests, package scripts, languages, test files, configs, CI workflows, env key names (never values), docs, and git state |
 | `handoff_brief` | Read-only cross-harness handoff: latest user request, assistant stopping point, resume hint per local harness (OpenCode, Claude Code, Codex, Antigravity, Copilot) + tracker/git state; `write=true` saves gitignored `.workflow/HANDOFF.md` |
 | `board_open` | Refresh the Notice Board, start/reuse the live server in the background, and open it in the user's default browser; optional `tab` (`board|context|history`), `file`, and `item` arguments deep-link to a view, context file, or tracker item drawer |
 
-If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow status`, `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` (with `--tab`, `--file`, and `--item` deep links) for the browser view.
+If MCP is not connected, every capability has a CLI fallback: `forgeflow search`, `forgeflow index`, `forgeflow track list`, `forgeflow onboard`, `forgeflow status`, `forgeflow context list|show`, `forgeflow comments list|add|reply|resolve`, `forgeflow handoff` for cross-harness continuity, and `forgeflow board --open` (with `--tab`, `--file`, and `--item` deep links) for the browser view.
 
 ---
 
 ## Daily workflow
 
 ```bash
-forgeflow status                          # health + AGENTS.md / ACTIVE.md budgets
-forgeflow doctor                          # verify managed block, budgets, MCP wiring
+forgeflow status                          # health + AGENTS.md / ACTIVE.md budgets + onboarding readiness
+forgeflow onboard                         # codebase recon + five context files readiness
+forgeflow doctor                          # verify managed block, onboarding, budgets, MCP wiring
 forgeflow track add "Billing idempotency" --phase architect --agent opencode
 forgeflow track update F-001 --phase develop --status in_progress --notes "API done"
 forgeflow track list --phase develop
@@ -233,8 +261,9 @@ Installed as complete skill directories into each agent's skills directory (the 
 
 | Skill | Purpose |
 | --- | --- |
-| `/scope` | Turn a request into a scoped spec and plan |
-| `/audit` | Inspect a codebase and seed/refresh the lean `AGENTS.md` (≤170 lines) |
+| `/onboard` | Evidence-first onboarding for any repo (especially undocumented brownfield): infer from code/manifests/CI/tokens/history, ask only what code cannot answer, then populate `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` with zero placeholders |
+| `/scope` | Turn a request into a scoped spec and plan, grounded in `.workflow/scope/scope.md` |
+| `/audit` | Compatibility quick refresh of the lean `AGENTS.md` (≤170 lines) when the other four context files are already solid |
 | `/architect` | Design the change, invariants, and file plan before code |
 | `/develop` | Implement the approved plan and log progress in the tracker |
 | `/check` | Review/verify against the plan and acceptance criteria |
@@ -247,7 +276,7 @@ Installed as complete skill directories into each agent's skills directory (the 
 
 ### Where the security audit fits
 
-`/security-audit` is a **merge and release gate**, not the early codebase reconnaissance that `/audit` performs:
+`/security-audit` is a **merge and release gate**, not the evidence-first codebase onboarding that `/onboard` performs:
 
 - **Feature/PR change**: run `/security-audit` in **diff-review** mode after `/test` and `/check review`, before `/document` and merge. It reviews only the change, in one bounded read-only pass.
 - **GA / release / large feature**: run a **full audit** to establish a baseline, then use diff review against that baseline for later changes. Six-phase audits are available when you explicitly need sandboxed reproduction or a coverage ledger.
@@ -323,7 +352,7 @@ Every surface — Notice Board, desktop Mission Control, CLI, and MCP — reads 
 
 ### Context files (shared by board, CLI, MCP, desktop)
 
-- **Discovered set**: `.workflow/ACTIVE.md`, `AGENTS.md`, `.workflow/design.md`, `design.md`, root `README.md`, `.workflow/HANDOFF.md`, `.workflow/plans/*.md` (excluding `template.md`), markdown/text files under `docs/` and `.workflow/plans/`, and tracker `spec_path` files. Kinds are `active`, `agents`, `design`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
+- **Discovered set**: `.workflow/ACTIVE.md`, `AGENTS.md`, `.workflow/design.md`, `.workflow/scope/scope.md`, `design.md`, root `README.md`, `.workflow/HANDOFF.md`, `.workflow/plans/*.md` (excluding `template.md`), markdown/text files under `docs/` and `.workflow/plans/`, and tracker `spec_path` files. Kinds are `active`, `agents`, `design`, `scope`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
 - **Bounded and safe**: at most **48 files**; each read is capped at **64 KiB** (larger files are marked `truncated`); paths are normalized repository-relative; `.git`, `node_modules`, `target`, `dist`, `build`, `vendor`, `licenses`, `__pycache__`, and hidden subdirectories are skipped; symlinks are refused in every path component. `..`, absolute paths, NUL bytes, and files outside the discovered set are rejected.
 - **CLI**: `forgeflow context list [--json]` prints path, kind, line count, bytes, and truncation; `forgeflow context show <path> [--json]` prints one file.
 - **MCP**: `context_files` returns metadata for every file (`include_content: true` returns all bounded contents at once) and `context_read` returns one file by path — enough for an agent to read all context in one or two calls.
@@ -428,8 +457,9 @@ cargo run -- --item F-004
 | `forgeflow init` | Initialize skills, `AGENTS.md` block, MCP configs, hooks, tracker, board, optional indexer |
 | `forgeflow connect` | Wire/re-wire MCP config into detected or chosen agents (`--agents`, `--all-agents`, `--global`) |
 | `forgeflow mcp` | Run the MCP stdio server |
-| `forgeflow status [--compact]` | Show project health; `--compact` is used by session-start hooks |
-| `forgeflow doctor` | Check managed block, line budgets, and MCP config wiring |
+| `forgeflow status [--compact]` | Show project health and onboarding readiness; `--compact` is used by session-start hooks |
+| `forgeflow onboard [--json] [--check]` | Read-only codebase recon (manifests, scripts, languages, tests, CI, configs, env key names, docs, git) + five-file onboarding readiness; `--check` exits non-zero until complete |
+| `forgeflow doctor` | Check managed block, onboarding readiness, line budgets, private ignores, and MCP config wiring |
 | `forgeflow upgrade` | Idempotently refresh skills, hooks, MCP configs, `AGENTS.md`, `ACTIVE.md`, board |
 | `forgeflow track add <title>` | Create item + spec plan (`--phase`, `--agent`, `--notes`, `--with-plan`) |
 | `forgeflow track update <id>` | Update phase/status/notes/agent (preserves omitted fields) |
@@ -455,10 +485,10 @@ Global flag: `forgeflow --dir <path> <command>` targets a project directory from
 
 | Path | Contents |
 | --- | --- |
-| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, sharded tracker, project registry, static board generation, shared context-file discovery/reader, highlight-to-agent comment backlog, read-only harness session adapters and cross-harness handoff briefs |
+| `crates/core` | Pure Rust workflow engine: agent detection/installation, MCP config + hook merging, `AGENTS.md` injection, deterministic onboarding recon + anti-placeholder readiness checks, sharded tracker, project registry, static board generation, shared context-file discovery/reader, highlight-to-agent comment backlog, read-only harness session adapters and cross-harness handoff briefs |
 | `crates/indexer` | BLAKE3 incremental SQLite vector + FTS5 store, EmbeddingGemma 2 ONNX runtime (`feature = "onnx"`), MCP stdio server |
 | `crates/cli` | The `forgeflow` binary; embeds `assets/` via `include_dir` |
-| `assets/` | Canonical `SKILL.md` workflows (including `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` templates, hooks, `board.html` |
+| `assets/` | Canonical `SKILL.md` workflows (12 skills including `/onboard` and `/handoff`), the vendored Cloudflare `security-audit` skill, `AGENTS.md` / design templates, hooks, `board.html` |
 | `desktop/` | Optional `anomalyco/rune` multi-project Mission Control dashboard with the shared context browser and comment inbox (excluded from default workspace build) |
 | `npm/` | Thin `npx` launcher for the prebuilt binary |
 | `scripts/` | `install.sh` and `install.ps1` release downloaders |

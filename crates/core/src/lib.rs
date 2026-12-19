@@ -9,6 +9,7 @@ pub mod config;
 pub mod context;
 pub mod continuity;
 pub mod mcp_config;
+pub mod onboarding;
 pub mod registry;
 pub mod sessions;
 pub mod tracker;
@@ -17,6 +18,7 @@ pub mod tracker;
 pub static EMBEDDED_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
 
 pub const SKILL_NAMES: &[&str] = &[
+    "onboard",
     "scope",
     "audit",
     "architect",

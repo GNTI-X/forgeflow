@@ -1,30 +1,18 @@
 ---
 name: audit
-description: Inspect a real codebase (brownfield or freshly scaffolded) and author or update the lean AGENTS.md context file (<170 lines) every other skill reads.
+description: Lightweight AGENTS.md refresh (legacy compatibility). For full first-time or undocumented codebase onboarding — AGENTS.md, README.md, docs/ARCHITECTURE.md, design, and scope — run /onboard instead.
 ---
-# /audit — Codebase Audit & AGENTS.md Seeding
+# /audit — Lean AGENTS.md Refresh (Compatibility)
+
+> **Use `/onboard` for onboarding.** Any existing/brownfield repo with missing or placeholder context should run `/onboard`: it infers from the repository, asks the user only what code cannot answer, and populates `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md`. If `forgeflow onboard` or `forgeflow doctor` reports onboarding incomplete, switch to the full `/onboard` workflow now. Use `/audit` only when the other four files are already solid and you need a quick `AGENTS.md`-only refresh.
 
 ## Purpose
-Ground every coding agent in verified repository reality: exact stack versions, runnable commands, ownership boundaries ("who owns what"), non-negotiable architectural invariants, and known gotchas.
+Keep the lean `AGENTS.md` (<170 lines) grounded in verified repository reality: exact stack versions, runnable commands, ownership boundaries, and architectural invariants.
 
 > This is repository grounding, not a vulnerability audit. For security review, use `/security-audit` after verification/tests and before merge; run its full audit before GA or a release.
 
-## When to Run
-- **Brownfield (existing codebase)**: Run `/audit` FIRST before any planning or feature work.
-- **Greenfield**: Run `/audit` right after the stack is chosen and scaffolded so `AGENTS.md` reflects real files, not guesses.
-- **Monorepo**: Create nested `AGENTS.md` files per workspace package when commands or stacks differ.
-
 ## Workflow Steps
-1. **Inspect primary manifests**:
-   - Read `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, `docker-compose.yml`, schema files, and CI configs.
-   - Pin exact framework versions and verify local docs-first conventions (never assume outdated APIs from memory).
-2. **Map Ownership & Invariants**:
-   - Document **Who Owns What** (e.g., Auth provider, DB, storage, billing) with an explicit rule: *ask before moving a responsibility*.
-   - Identify **Design Invariants** that must never break (ownership isolation, idempotency, transactional credits/balances, forward-only state transitions, secret handling).
-3. **Draft Lean `AGENTS.md` (<170 lines)**:
-   - Include ONLY facts an agent cannot trivially infer by reading one file.
-   - Preserve the `<!-- forgeflow:start --> ... <!-- forgeflow:end -->` managed block untouched.
-   - Present the diff for user approval before overwriting existing sections.
-4. **Refresh Index & Tracker**:
-   - Run `forgeflow doctor` to verify line budget (<170 lines).
-   - If the ForgeFlow indexer is enabled, trigger `context_reindex`.
+1. **Inspect primary manifests**: read `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, compose/schema files, and CI configs; pin exact versions and verify commands.
+2. **Map ownership and invariants**: document **Who Owns What** with "ask before moving a responsibility"; list code-grounded invariants that must never break.
+3. **Refresh lean `AGENTS.md` (<170 lines)**: replace `TBD`/starter text with verified facts an agent cannot infer from one file; preserve the `<!-- forgeflow:start --> ... <!-- forgeflow:end -->` managed block untouched; keep existing true user rules.
+4. **Verify**: run `forgeflow doctor` (line budget + onboarding state) and `forgeflow context list`; trigger `context_reindex` if the indexer is enabled. If onboarding is still incomplete, report that and run `/onboard`.

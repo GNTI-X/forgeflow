@@ -229,7 +229,7 @@ pub fn sync_active_md(root: &Path, cfg: &ProjectConfig) -> Result<String> {
 
     if cfg.brownfield && total == 0 {
         lines.push("## Next Step (Brownfield Codebase)".to_string());
-        lines.push("- Run `/audit` first so `AGENTS.md` captures your real stack, commands, and invariants, then `/scope` your next slice.".to_string());
+        lines.push("- Run `/onboard` first so `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` capture your real codebase (infer from repo evidence, ask only what code cannot answer), then `/scope` your next slice. Run `forgeflow onboard` for a recon and readiness check.".to_string());
         lines.push(String::new());
     }
 

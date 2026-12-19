@@ -1,6 +1,6 @@
 ---
 name: scope
-description: Turn a product idea or next milestone into a living, coarse scope in .workflow/scope/ and set the workflow depth (Prototype, Alpha, Beta, GA). Run bare anytime to see where things stand.
+description: Turn a product idea or next milestone into a living, coarse scope in .workflow/scope/scope.md and set the workflow depth (Prototype, Alpha, Beta, GA). Run bare anytime to see where things stand.
 ---
 # /scope — Living Product Scope & Milestone Planner
 
@@ -8,13 +8,13 @@ description: Turn a product idea or next milestone into a living, coarse scope i
 Turn a vague idea or upcoming feature slice into a coarse, ordered plan stored in `.workflow/scope/scope.md` and recorded in `.workflow/tracker.jsonl`. State lives in files, never only in chat.
 
 ## When to Run
-- **Greenfield**: Run `/scope` first to define the product slices and workflow depth.
-- **Brownfield**: Run `/audit` first so `AGENTS.md` reflects the real codebase, then run `/scope` to enroll existing capabilities and plan the next slice.
+- **Greenfield**: Run `/scope` first to define the product slices and workflow depth; after scaffolding the stack, run `/onboard` so all context files reflect real code.
+- **Brownfield**: Run `/onboard` first so `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `.workflow/design.md`, and `.workflow/scope/scope.md` capture the real codebase, then run `/scope` to refine the baseline and plan the next slice.
 - **Status check**: Run bare `/scope` anytime to inspect `.workflow/ACTIVE.md` and summarize what is shipped, in progress, and next.
 
 ## Workflow Steps
 1. **Read current state**:
-   - Read `AGENTS.md` and `.workflow/ACTIVE.md` (never dump raw multi-thousand-line logs).
+   - Read `AGENTS.md`, `.workflow/scope/scope.md` (if present), and `.workflow/ACTIVE.md` (never dump raw multi-thousand-line logs). If onboarding is incomplete (`forgeflow onboard`), run `/onboard` before qualifying the slice.
    - If the ForgeFlow MCP indexer is enabled, query `context_search` for prior scope or architecture decisions.
 2. **Clarify before writing**:
    - Ask 2–4 concise multiple-choice questions (recommended option first) if target users, core slices, or boundaries are ambiguous.

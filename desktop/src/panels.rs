@@ -483,6 +483,7 @@ fn kind_meta(kind: &str) -> (&'static str, Color) {
         "active" => ("Active", c(0xff9a3d)),
         "agents" => ("Agents", c(0x8fe3d1)),
         "design" => ("Design", c(0xb9a8ff)),
+        "scope" => ("Scope", c(0xffb38a)),
         "readme" => ("Readme", c(0x8bc4ff)),
         "handoff" => ("Handoff", c(0xffd27a)),
         "plan" => ("Plan", c(0xffb2d2)),
