@@ -1,18 +1,19 @@
+<!-- forgeflow:design-template — placeholder template. /onboard replaces this entire file with the repo's verified design system (tokens, typography, components, states) or real non-UI conventions. Remove this comment. -->
 # Design System (`design.md`)
 
-> Art direction and component rules. Real token values live in your CSS/theme files.
+> Placeholder template — run `/onboard` to populate this file from real styles, tokens, and components (or real output/CLI/API conventions for non-UI projects). Do not leave this template in place.
 
 ## Visual Direction
-- **Aesthetic**: Clean, high-contrast, minimal.
-- **Typography**: Clear hierarchy; reserve accent colors for primary actions only.
-- **Truthfulness Rule**: Never invent fake testimonials, logos, or usage metrics. Ask before substituting stock photos.
+- TBD — run `/onboard` to infer the aesthetic, typography, and component rules from the actual code.
 
 ## Token Map
-- Background / Surface: `var(--bg-surface)`
-- Primary Ink: `var(--text-primary)`
-- Accent Action: `var(--accent-primary)`
-- Radius & Spacing Scale: `var(--radius-md)`
+- Background / Surface: TBD
+- Primary Ink: TBD
+- Accent Action: TBD
+- Radius & Spacing Scale: TBD
+
+## Component Patterns
+- TBD — buttons, forms, cards, navigation, states (hover/focus/disabled/loading/empty/error), accessibility.
 
 ## Verification Checklist
-- [ ] Checked desktop (`1440px`) and mobile (`390px`) layouts.
-- [ ] Interactive states (hover, focus, disabled, loading, error) verified.
+- [ ] Checked the app's real responsive breakpoints and interactive states.

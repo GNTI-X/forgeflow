@@ -9,6 +9,7 @@ use forgeflow_core::comments::{add_comment, list_comments, reply_to_comment, set
 use forgeflow_core::config::ProjectConfig;
 use forgeflow_core::context::{discover_context_files, load_context_files, read_context_file};
 use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
+use forgeflow_core::onboarding::{build_onboarding_recon, onboarding_status};
 use forgeflow_core::tracker::{
     append_event, load_projected_items, next_feature_id, sync_active_md, TrackerEvent,
 };
@@ -125,7 +126,12 @@ pub fn run_mcp_stdio(root: &Path) -> Result<()> {
                         },
                         {
                             "name": "project_status",
-                            "description": "Return compact project health: workflow depth, AGENTS.md line budget, and active item counts.",
+                            "description": "Return compact project health: workflow depth, AGENTS.md line budget, active item counts, and onboarding readiness.",
+                            "inputSchema": { "type": "object", "properties": {} }
+                        },
+                        {
+                            "name": "onboarding_report",
+                            "description": "Read-only deterministic onboarding recon: readiness of AGENTS.md, README.md, docs/ARCHITECTURE.md, .workflow/design.md, and .workflow/scope/scope.md (placeholder/TBD detection, budget checks) plus detected manifests, package scripts, languages, test files, configs, CI, env key names, docs, and git state. Use before /onboard and to verify completion.",
                             "inputSchema": { "type": "object", "properties": {} }
                         },
                         {
@@ -398,6 +404,7 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                 .iter()
                 .filter(|i| i.phase == "done" || i.status == "done")
                 .count();
+            let onboarding = onboarding_status(root);
             let status = json!({
                 "project": cfg.project_name,
                 "depth": cfg.depth.as_str(),
@@ -405,9 +412,18 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                 "agents_md_budget": cfg.agents_md_budget,
                 "indexer_mode": cfg.indexer_mode.as_str(),
                 "active_items": items.len().saturating_sub(shipped),
-                "shipped_items": shipped
+                "shipped_items": shipped,
+                "onboarding_complete": onboarding.complete,
+                "onboarding_ready": onboarding.ready,
+                "onboarding_total": onboarding.total,
+                "onboarding_issues": onboarding.issues,
+                "onboarding_next_step": onboarding.next_step
             });
             Ok(serde_json::to_string_pretty(&status)?)
+        }
+        "onboarding_report" => {
+            let recon = build_onboarding_recon(root)?;
+            Ok(serde_json::to_string_pretty(&recon)?)
         }
         "handoff_brief" => {
             let limit = args
@@ -830,5 +846,39 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("Unknown tracker item: F-999"));
+    }
+
+    #[test]
+    fn project_status_and_onboarding_report_expose_readiness() {
+        let dir = fixture();
+        let root = dir.path();
+
+        let status = parse(&handle_tool_call(root, "project_status", &json!({})).unwrap());
+        assert_eq!(status["project"], "demo");
+        assert_eq!(status["onboarding_complete"], false);
+        assert_eq!(status["onboarding_ready"], 0);
+        assert_eq!(status["onboarding_total"], 5);
+        assert!(!status["onboarding_issues"].as_array().unwrap().is_empty());
+        assert!(status["onboarding_next_step"]
+            .as_str()
+            .unwrap()
+            .contains("/onboard"));
+
+        let recon = parse(&handle_tool_call(root, "onboarding_report", &json!({})).unwrap());
+        assert_eq!(recon["project"], "demo");
+        assert_eq!(recon["onboarding"]["complete"], false);
+        let paths: Vec<&str> = recon["onboarding"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert!(paths.contains(&"AGENTS.md"));
+        assert!(paths.contains(&".workflow/scope/scope.md"));
+        assert!(recon["onboarding"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["path"] == "docs/ARCHITECTURE.md" && f["exists"] == false));
     }
 }

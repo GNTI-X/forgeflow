@@ -15,6 +15,9 @@ use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
 use forgeflow_core::context::{discover_context_files, read_context_file};
 use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
+use forgeflow_core::onboarding::{
+    build_onboarding_recon, onboarding_status, render_onboarding_report,
+};
 use forgeflow_core::registry::ProjectRegistry;
 use forgeflow_core::tracker::{
     active_md_path, append_event, create_plan_file, init_workflow_dirs, load_projected_items,
@@ -94,7 +97,16 @@ enum Commands {
         #[arg(long)]
         compact: bool,
     },
-    /// Verify AGENTS.md 170-line budget, installed skills, and tracker health
+    /// Recon the repository and report onboarding readiness (context files, stack, tests, CI)
+    Onboard {
+        /// Emit structured JSON for agents and tooling
+        #[arg(long)]
+        json: bool,
+        /// Exit non-zero while onboarding is incomplete (for CI and agent verification)
+        #[arg(long)]
+        check: bool,
+    },
+    /// Verify AGENTS.md 170-line budget, onboarding readiness, and tracker health
     Doctor,
     /// Idempotently upgrade embedded skills, AGENTS.md managed block, and board.html
     Upgrade,
@@ -317,6 +329,7 @@ fn main() -> Result<()> {
             global,
         } => cmd_connect(&root, agents, all_agents, global),
         Commands::Status { compact } => cmd_status(&root, compact),
+        Commands::Onboard { json, check } => cmd_onboard(&root, json, check),
         Commands::Doctor => cmd_doctor(&root),
         Commands::Upgrade => cmd_upgrade(&root),
         Commands::Track { action } => cmd_track(&root, action),
@@ -410,9 +423,9 @@ fn cmd_init(
     println!(
         "  Mode: {} | Depth: {} | Indexer: {}",
         if brownfield {
-            "Brownfield (run /audit first)"
+            "Brownfield (run /onboard first)"
         } else {
-            "Greenfield (run /scope first)"
+            "Greenfield (run /scope first, then /onboard after scaffolding)"
         },
         cfg.depth.as_str(),
         cfg.indexer_mode.as_str()
@@ -444,6 +457,9 @@ fn cmd_init(
             "  Notice Board: .workflow/board.html (run `forgeflow board --serve` for live mode)"
         );
     }
+    println!(
+        "  Next: run `/onboard` in your coding agent to populate AGENTS.md, README.md, docs/ARCHITECTURE.md, .workflow/design.md, and .workflow/scope/scope.md (`forgeflow onboard` shows recon + readiness)."
+    );
 
     if cfg.indexer_mode != IndexerMode::Disabled {
         let embedder = build_embedder(cfg.indexer_mode, cfg.embedding_dim);
@@ -467,11 +483,23 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
         .count();
     let active = items.len().saturating_sub(shipped);
     let lines = count_agents_md_lines(root);
+    let onboard = onboarding_status(root);
+    let onboard_state = if onboard.complete {
+        "complete".to_string()
+    } else {
+        format!("needed({}/{})", onboard.ready, onboard.total)
+    };
 
     if compact {
         println!(
-            "[ForgeFlow] {} | depth={} | active={} shipped={} | AGENTS.md={}/{}L | read .workflow/ACTIVE.md",
-            cfg.project_name, cfg.depth.as_str(), active, shipped, lines, cfg.agents_md_budget
+            "[ForgeFlow] {} | depth={} | active={} shipped={} | AGENTS.md={}/{}L | onboard={} | read .workflow/ACTIVE.md",
+            cfg.project_name,
+            cfg.depth.as_str(),
+            active,
+            shipped,
+            lines,
+            cfg.agents_md_budget,
+            onboard_state
         );
         return Ok(());
     }
@@ -490,6 +518,38 @@ fn cmd_status(root: &Path, compact: bool) -> Result<()> {
     );
     println!("  Indexer   : {}", cfg.indexer_mode.as_str());
     println!("  Active Win: {}", active_md_path(root).display());
+    if onboard.complete {
+        println!(
+            "  Onboarding: {} ({}/{} context files)",
+            "complete".green(),
+            onboard.ready,
+            onboard.total
+        );
+    } else {
+        println!(
+            "  Onboarding: {} ({}/{} context files) — run `/onboard`",
+            "NEEDED".yellow().bold(),
+            onboard.ready,
+            onboard.total
+        );
+    }
+    Ok(())
+}
+
+fn cmd_onboard(root: &Path, json: bool, check: bool) -> Result<()> {
+    let recon = build_onboarding_recon(root)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&recon)?);
+    } else {
+        print!("{}", render_onboarding_report(&recon));
+    }
+    if check && !recon.onboarding.complete {
+        anyhow::bail!(
+            "onboarding incomplete ({}/{} context files ready) — run /onboard",
+            recon.onboarding.ready,
+            recon.onboarding.total
+        );
+    }
     Ok(())
 }
 
@@ -588,6 +648,27 @@ fn cmd_doctor(root: &Path) -> Result<()> {
             "!".yellow().bold(),
             cfg.agents_md_budget
         );
+        issues += 1;
+    }
+
+    let onboard = onboarding_status(root);
+    if onboard.complete {
+        println!(
+            "{} Project onboarding complete ({}/{} context files)",
+            "✓".green(),
+            onboard.ready,
+            onboard.total
+        );
+    } else {
+        println!(
+            "{} Onboarding incomplete ({}/{} context files) — run `/onboard` in your coding agent so context files contain verified project detail",
+            "!".yellow().bold(),
+            onboard.ready,
+            onboard.total
+        );
+        for issue in &onboard.issues {
+            println!("    - {issue}");
+        }
         issues += 1;
     }
 
@@ -1946,5 +2027,92 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("Unknown comment id: c-999"));
+    }
+
+    fn write_ready_onboarding_files(root: &Path) {
+        fs::create_dir_all(root.join(".workflow/scope")).unwrap();
+        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::write(
+            root.join("AGENTS.md"),
+            concat!(
+                "# Demo Agent Context\n\n",
+                "## What This Project Is\nDemo billing service for finance teams.\n\n",
+                "## Commands\n- Dev: `pnpm dev`\n- Test: `pnpm test`\n\n",
+                "## Who Owns What\n- Billing: `src/billing.rs`\n\n",
+                "## Architecture\n- Rust API plus SQLite store; see `docs/ARCHITECTURE.md`.\n\n",
+                "## Invariants\n- Ledger entries are append-only.\n\n",
+                "## Known Gotchas\n- Run migrations before tests.\n\n",
+                "## Reporting Format\nDone | Verified | Design | Spent | Test Yourself | Notes.\n\n",
+                "<!-- forgeflow:start -->\n## ForgeFlow\nmanaged\n<!-- forgeflow:end -->\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join(".workflow/design.md"),
+            concat!(
+                "# Design System\n\n",
+                "## Visual Direction\nDark charcoal dashboard with amber accents (`web/theme.css`).\n\n",
+                "## Tokens\n- Surface: `#191714`\n- Accent: `#ff9a3d`\n- Radius: `8px`\n\n",
+                "## Components\n- Primary button: amber fill with dark ink.\n- Cards: 1px border and 12px radius.\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join(".workflow/scope/scope.md"),
+            concat!(
+                "# Product Scope — Demo\n\n",
+                "## Goal and Current State\nInternal billing dashboard for finance operators.\n\n",
+                "## Shipped Capabilities\n- Invoice list with filters.\n- CSV export for reconciliation.\n\n",
+                "## Constraints and Non-Goals\n- No consumer checkout flows.\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join("docs/ARCHITECTURE.md"),
+            concat!(
+                "# Architecture\n\n",
+                "## System Overview\nRust HTTP API with SQLite persistence.\n\n",
+                "## Components\n- `src/api.rs`: HTTP routes.\n- `src/billing.rs`: ledger service.\n\n",
+                "## Data Model\n- `invoices` keyed by `id`.\n- `ledger_entries` append-only.\n\n",
+                "## Flows\nRequest -> auth -> billing service -> store -> response.\n\n",
+                "## Testing\n- Unit and integration tests under `tests/`.\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join("README.md"),
+            concat!(
+                "# Demo\n\n",
+                "Internal billing dashboard for finance operators to review invoices and export reports.\n\n",
+                "## Quickstart\nRun `pnpm install`, then `pnpm dev`; the API listens on port 3000.\n\n",
+                "## Structure\n- `src/` application code\n- `docs/` architecture notes\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn onboard_reports_readiness_and_check_gates_completion() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cfg = ProjectConfig::new("demo", true);
+        cfg.save(root).unwrap();
+        init_workflow_dirs(root).unwrap();
+        inject_agents_md(root, cfg.agents_md_budget, false).unwrap();
+
+        let err = cmd_onboard(root, false, true).unwrap_err().to_string();
+        assert!(err.contains("onboarding incomplete"), "{err}");
+        assert!(err.contains("context files ready"), "{err}");
+
+        cmd_onboard(root, true, false).unwrap();
+        cmd_onboard(root, false, false).unwrap();
+        cmd_status(root, true).unwrap();
+        cmd_status(root, false).unwrap();
+        cmd_doctor(root).unwrap();
+
+        write_ready_onboarding_files(root);
+        cmd_onboard(root, false, true).unwrap();
+        cmd_status(root, true).unwrap();
+        cmd_doctor(root).unwrap();
     }
 }

@@ -37,7 +37,7 @@ pub struct ContextFileInfo {
     pub path: String,
     /// Display title (usually the file name).
     pub title: String,
-    /// `active`, `agents`, `design`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
+    /// `active`, `agents`, `design`, `scope`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
     pub kind: String,
     /// Actual on-disk size in bytes.
     pub bytes: u64,
@@ -280,6 +280,7 @@ fn discover_info(root: &Path) -> Result<Vec<ContextFileInfo>> {
     d.push_path(root, ".workflow/ACTIVE.md", "active");
     d.push_path(root, "AGENTS.md", "agents");
     d.push_path(root, ".workflow/design.md", "design");
+    d.push_path(root, ".workflow/scope/scope.md", "scope");
     d.push_path(root, "README.md", "readme");
     d.push_path(root, "design.md", "design");
     d.push_path(root, ".workflow/HANDOFF.md", "handoff");
@@ -375,11 +376,13 @@ mod tests {
         let dir = tempdir().unwrap();
         let root = dir.path();
         fs::create_dir_all(root.join(".workflow/plans")).unwrap();
+        fs::create_dir_all(root.join(".workflow/scope")).unwrap();
         fs::create_dir_all(root.join("docs/nested")).unwrap();
         fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
         fs::write(root.join(".workflow/ACTIVE.md"), "# Active\n- F-001\n").unwrap();
         fs::write(root.join("AGENTS.md"), "# Agents\n").unwrap();
         fs::write(root.join("README.md"), "# Readme\n").unwrap();
+        fs::write(root.join(".workflow/scope/scope.md"), "# Scope\n").unwrap();
         fs::write(root.join(".workflow/plans/F-001.md"), "# Plan\n").unwrap();
         fs::write(root.join(".workflow/plans/template.md"), "# Template\n").unwrap();
         fs::write(root.join(".workflow/plans/archive.txt"), "old\n").unwrap();
@@ -395,6 +398,7 @@ mod tests {
             vec![
                 ".workflow/ACTIVE.md",
                 "AGENTS.md",
+                ".workflow/scope/scope.md",
                 "README.md",
                 ".workflow/plans/F-001.md",
                 ".workflow/plans/archive.txt",
@@ -404,8 +408,9 @@ mod tests {
         );
         assert_eq!(files[0].kind, "active");
         assert_eq!(files[1].kind, "agents");
-        assert_eq!(files[2].kind, "readme");
-        assert_eq!(files[3].kind, "plan");
+        assert_eq!(files[2].kind, "scope");
+        assert_eq!(files[3].kind, "readme");
+        assert_eq!(files[4].kind, "plan");
 
         let loaded = load_context_files(root).unwrap();
         let active = loaded
