@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, Utc};
 use forgeflow_core::agents_md::count_agents_md_lines;
+use forgeflow_core::board::{build_milestones, MilestoneSummary};
 use forgeflow_core::comments::{
     add_comment, comments_path, load_comments, reply_to_comment, set_comment_status, AgentComment,
 };
@@ -12,7 +13,8 @@ use forgeflow_core::context::{
 };
 use forgeflow_core::registry::{ProjectRegistry, RegisteredProject};
 use forgeflow_core::tracker::{
-    active_md_path, load_projected_items, tracker_log_path, TrackerEvent,
+    active_md_path, build_plan_path, load_projected_items, progress_tracker_path, tracker_log_path,
+    TrackerEvent,
 };
 use rune::{TextEdit, Tx};
 use std::fs;
@@ -22,6 +24,7 @@ use std::time::SystemTime;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
     Board,
+    Roadmap,
     History,
     Context,
 }
@@ -117,6 +120,10 @@ pub struct AppState {
     pub active_md: String,
     pub active_md_lines: usize,
     pub active_md_bytes: usize,
+    pub build_plan_path: Option<String>,
+    pub build_plan_md: Option<String>,
+    pub progress_tracker_path: Option<String>,
+    pub milestones: Vec<MilestoneSummary>,
     pub agents_md_lines: usize,
     pub agents_md_budget: usize,
     pub agents_md_exists: bool,
@@ -159,6 +166,10 @@ impl AppState {
             active_md: String::new(),
             active_md_lines: 0,
             active_md_bytes: 0,
+            build_plan_path: None,
+            build_plan_md: None,
+            progress_tracker_path: None,
+            milestones: Vec::new(),
             agents_md_lines: 0,
             agents_md_budget: 170,
             agents_md_exists: false,
@@ -274,6 +285,10 @@ impl AppState {
             self.active_md.clear();
             self.active_md_lines = 0;
             self.active_md_bytes = 0;
+            self.build_plan_path = None;
+            self.build_plan_md = None;
+            self.progress_tracker_path = None;
+            self.milestones.clear();
             self.agents_md_lines = 0;
             self.agents_md_exists = false;
             self.tracker_exists = false;
@@ -284,6 +299,7 @@ impl AppState {
         };
 
         self.items = load_projected_items(&proj.path).unwrap_or_default();
+        self.milestones = build_milestones(&self.items);
         self.active_md = fs::read_to_string(active_md_path(&proj.path)).unwrap_or_default();
         self.active_md_lines = self.active_md.lines().count();
         self.active_md_bytes = self.active_md.len();
@@ -293,7 +309,37 @@ impl AppState {
         self.tracker_exists = log_path.exists();
         self.tracker_mtime = mtime_of(&log_path);
 
-        if let Ok(cfg) = ProjectConfig::load(&proj.path) {
+        let loaded_cfg = ProjectConfig::load(&proj.path).ok();
+        let cfg_for_paths = loaded_cfg
+            .clone()
+            .unwrap_or_else(|| ProjectConfig::new(proj.name.clone(), true));
+        let bp_file = build_plan_path(&proj.path, &cfg_for_paths);
+        if bp_file.is_file() {
+            let rel = bp_file
+                .strip_prefix(&proj.path)
+                .unwrap_or(&bp_file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            self.build_plan_path = Some(rel);
+            self.build_plan_md = fs::read_to_string(&bp_file).ok();
+        } else {
+            self.build_plan_path = None;
+            self.build_plan_md = None;
+        }
+        let pt_file = progress_tracker_path(&proj.path, &cfg_for_paths);
+        self.progress_tracker_path = if pt_file.is_file() {
+            Some(
+                pt_file
+                    .strip_prefix(&proj.path)
+                    .unwrap_or(&pt_file)
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            )
+        } else {
+            None
+        };
+
+        if let Some(cfg) = loaded_cfg {
             self.agents_md_budget = cfg.agents_md_budget.max(1);
             self.indexer_mode = cfg.indexer_mode.as_str().to_string();
         } else {
@@ -696,10 +742,11 @@ impl AppState {
         if let Some(raw) = tab.map(str::trim).filter(|s| !s.is_empty()) {
             match raw.to_ascii_lowercase().as_str() {
                 "board" => tab_choice = Some(Tab::Board),
+                "roadmap" => tab_choice = Some(Tab::Roadmap),
                 "history" => tab_choice = Some(Tab::History),
                 "context" => tab_choice = Some(Tab::Context),
                 other => errors.push(format!(
-                    "Unknown tab: {other} (expected board|context|history)"
+                    "Unknown tab: {other} (expected board|roadmap|context|history)"
                 )),
             }
         }

@@ -97,12 +97,21 @@ impl ContextIndex {
         let mut files_skipped_unchanged = 0;
         let mut chunks_written = 0;
 
-        let candidate_roots = [
+        let mut candidate_roots = vec![
             root.join(".workflow"),
+            root.join("context"),
             root.join("docs"),
             root.join("AGENTS.md"),
             root.join("design.md"),
         ];
+        if let Ok(cfg) = forgeflow_core::config::ProjectConfig::load(root) {
+            if let Some(dir) = cfg.context_dir {
+                let custom = root.join(dir);
+                if !candidate_roots.contains(&custom) {
+                    candidate_roots.push(custom);
+                }
+            }
+        }
 
         for target in candidate_roots {
             if !target.exists() {
@@ -392,5 +401,30 @@ mod tests {
         assert!(hits
             .iter()
             .any(|h| h.path.contains("AGENTS.md") || h.path.contains("f-001-billing.md")));
+    }
+
+    #[test]
+    fn incremental_reindex_includes_context_dir() {
+        let dir = tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("context")).unwrap();
+        fs::write(
+            dir.path().join("context/build-plan.md"),
+            "# Build Plan\n\n## Current Objective\nDeploy hybrid roadmap orchestration.\n",
+        )
+        .unwrap();
+
+        let embedder = crate::embedder::LightweightHashEmbedder::new(128);
+        let mut idx = ContextIndex::open(dir.path()).unwrap();
+        let stats = idx
+            .reindex_incremental(dir.path(), IndexerMode::TextOnly, &embedder)
+            .unwrap();
+        assert_eq!(stats.files_reindexed, 1);
+
+        let hits = idx
+            .search("hybrid roadmap orchestration", 5, false, &embedder)
+            .unwrap();
+        assert!(hits
+            .iter()
+            .any(|h| h.path.contains("context/build-plan.md")));
     }
 }

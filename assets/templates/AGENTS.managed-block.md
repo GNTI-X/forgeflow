@@ -5,8 +5,8 @@ This repository uses **ForgeFlow** (`.workflow/`) as its file-backed engineering
 State lives on disk—never rely solely on chat history.
 
 ### Session Bootstrap (Read First)
-1. Read this `AGENTS.md` (truths & invariants) and `.workflow/ACTIVE.md` (rolling active window, <=120 lines).
-2. Do **not** load raw `.workflow/tracker.jsonl` or archived plans into context. Use `forgeflow search "<query>"` or the `context_search` MCP tool when you need historical decisions, specs, or UI assets.
+1. Read this `AGENTS.md` (truths & invariants), `.workflow/ACTIVE.md` (rolling active window, <=120 lines), and `build-plan.md` (in `context/` or `.workflow/`, if present) for the current step-by-step objective.
+2. Do **not** load raw `.workflow/tracker.jsonl`, archived plans, or large `progress-tracker.md` files wholly into context. Use `forgeflow search "<query>"`, `forgeflow context section <path> --heading "<text>"`, or the `context_search` MCP tool when you need historical decisions, milestones, specs, or UI assets.
 
 ### Tooling & Self-Setup
 - MCP server: `forgeflow mcp` (stdio JSON-RPC tools: `context_search`, `context_reindex`, `tracker_query`, `tracker_log`, `project_status`, `onboarding_report`, `handoff_brief`, `board_open`).

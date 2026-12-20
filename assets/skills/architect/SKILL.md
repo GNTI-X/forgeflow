@@ -32,4 +32,4 @@ Force clear system design before code is generated. Every load-bearing choice—
    - **Acceptance Criteria** (concrete, testable checklist)
 4. **Stop & Wait for Approval**:
    - Write **NO application code**. Summarize the spec and ask: *Approve & build now*, *Approve & build in a fresh session*, or *Revise*.
-   - Log the spec via `forgeflow track add` so `.workflow/ACTIVE.md` and `board.html` reflect it.
+   - Update `build-plan.md` (in `context/` or `.workflow/`) with the current objective and approved step-by-step sequence, and log the spec via `forgeflow track add --milestone "<Phase>"` so `ACTIVE.md`, `progress-tracker.md`, and the Notice Board Roadmap view reflect it.

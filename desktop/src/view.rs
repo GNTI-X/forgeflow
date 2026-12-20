@@ -364,10 +364,11 @@ fn tabs(s: &AppState, p: &Palette) -> El {
         .fill(p.surface)
         .border(1.0, p.line);
     let open_comments = s.open_comment_count();
-    for tab in [Tab::Board, Tab::History, Tab::Context] {
+    for tab in [Tab::Board, Tab::Roadmap, Tab::History, Tab::Context] {
         let active = s.tab == tab;
         let label = match tab {
             Tab::Board => "Board",
+            Tab::Roadmap => "Roadmap",
             Tab::History => "History",
             Tab::Context => "Context",
         };
@@ -509,6 +510,13 @@ fn content(s: &AppState, p: &Palette) -> El {
             .child(panels::stats(s, p))
             .child(board_toolbar(s, p))
             .child(board(s, p)),
+        Tab::Roadmap => page
+            .child(ui::header_title(
+                p,
+                "Roadmap",
+                "Living build plan and phased milestone progress synced with your tracker.",
+            ))
+            .child(panels::roadmap(s, p)),
         Tab::History => page
             .child(ui::header_title(
                 p,

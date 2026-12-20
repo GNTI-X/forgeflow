@@ -1419,6 +1419,115 @@ body.cards-compact .card-foot { padding-top: 2px; font-size: 11px; }
 body.cards-compact .card-top { gap: 6px; }
 body.cards-compact .col-cards { gap: 7px; }
 
+/* ---------- Roadmap view & grouped file rail ---------- */
+body[data-tab="roadmap"] .hero { display: none; }
+body[data-tab="roadmap"] .stats { margin-top: 0; gap: 10px; }
+body[data-tab="roadmap"] .stat {
+  min-height: 0; padding: 10px 14px; border-radius: 14px;
+  flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
+}
+body[data-tab="roadmap"] .stat-focal::after,
+body[data-tab="roadmap"] .stat-foot,
+body[data-tab="roadmap"] .meter,
+body[data-tab="roadmap"] #toggle-header-btn { display: none; }
+body[data-tab="roadmap"] .stat-value { font-size: 20px; gap: 5px; }
+body[data-tab="roadmap"] .stat-value.is-word { font-size: 14px; }
+body[data-tab="roadmap"] #view-roadmap .section-head { margin-top: 14px; }
+body[data-tab="roadmap"] #toggle-colmode-btn,
+body[data-tab="roadmap"] #toggle-density-btn,
+body[data-tab="context"] #toggle-colmode-btn,
+body[data-tab="context"] #toggle-density-btn { display: none; }
+
+.roadmap-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.roadmap-panel {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.roadmap-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.roadmap-panel-head h3 {
+  margin: 0; font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--ink);
+}
+.milestone-list { display: flex; flex-direction: column; gap: 12px; }
+.milestone-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+.milestone-head {
+  width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border: 0; background: transparent; color: var(--ink);
+  text-align: left; cursor: pointer;
+}
+.milestone-head:hover { background: rgba(255, 255, 255, 0.04); }
+.milestone-title { font-family: var(--display); font-size: 14.5px; font-weight: 700; }
+.milestone-badge {
+  font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255, 154, 61, 0.16); color: var(--orange-light);
+}
+.milestone-badge.is-done { background: rgba(143, 227, 209, 0.16); color: var(--mint); }
+.milestone-badge.is-deferred { background: rgba(255, 210, 122, 0.14); color: var(--yellow); }
+.milestone-progress { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.milestone-bar { height: 4px; background: rgba(255, 255, 255, 0.06); margin: 0 14px 8px; border-radius: 999px; overflow: hidden; }
+.milestone-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--mint), #6bd8a2); border-radius: inherit; }
+.milestone-items { list-style: none; margin: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.milestone-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px; border-radius: 10px;
+  border: 1px solid transparent; background: rgba(255, 255, 255, 0.025);
+  color: var(--ink-soft); font-size: 12.5px; cursor: pointer; text-align: left; width: 100%;
+}
+.milestone-item:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--line-strong); color: var(--ink); }
+.milestone-check {
+  flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 5px;
+  border: 1.5px solid var(--line-strong); display: grid; place-items: center;
+  font-size: 10px; font-weight: 900; color: transparent;
+}
+.milestone-item.is-done .milestone-check { background: var(--mint); border-color: var(--mint); color: #0c1f1a; }
+.milestone-item.is-deferred { opacity: 0.72; }
+.milestone-item-id { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); flex: none; }
+.milestone-item-title { flex: 1; min-width: 0; }
+.milestone-item.is-done .milestone-item-title { color: var(--muted); }
+.milestone-empty { font-size: 12.5px; color: var(--muted); padding: 14px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; }
+
+.file-group-label {
+  margin: 10px 4px 2px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--faint);
+}
+.file-group-label:first-child { margin-top: 2px; }
+
+.section-jump-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(36, 29, 21, 0.16);
+  background: rgba(255, 154, 61, 0.12);
+  color: #3f2810; font-size: 12px; font-weight: 700;
+}
+.section-jump-bar[hidden] { display: none; }
+.section-jump-bar select {
+  flex: 1; min-width: 180px; height: 32px; padding: 0 10px;
+  border-radius: 8px; border: 1px solid rgba(36, 29, 21, 0.24);
+  background: #fffaf1; color: #211a12; font-size: 12px; font-weight: 600;
+}
+@media (max-width: 1080px) {
+  .roadmap-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ---------- Project switcher (multi-project server) ---------- */
 .project-switcher {
   height: 34px;
@@ -1548,6 +1657,9 @@ body.cards-compact .col-cards { gap: 7px; }
       <nav class="rail-nav" aria-label="Views">
         <button class="rail-btn" type="button" data-tab="board" aria-label="Notice Board" aria-current="page" data-tip="Notice Board">
           <svg class="icon" aria-hidden="true"><use href="#i-board" /></svg>
+        </button>
+        <button class="rail-btn" type="button" data-tab="roadmap" aria-label="Roadmap and build plan" data-tip="Roadmap &amp; build plan">
+          <svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg>
         </button>
         <button class="rail-btn" type="button" data-tab="context" aria-label="Context files and agent inbox" data-tip="Context &amp; agent inbox">
           <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
@@ -1727,6 +1839,42 @@ body.cards-compact .col-cards { gap: 7px; }
           </div>
         </section>
 
+        <section id="view-roadmap" class="view" aria-labelledby="roadmap-title" hidden>
+          <div class="section-head">
+            <div>
+              <h2 id="roadmap-title">Roadmap &amp; build plan</h2>
+              <p class="section-sub" id="roadmap-sub">Living build plan and phased milestone progress synced with your tracker.</p>
+            </div>
+            <div class="section-tools">
+              <button class="btn btn-ghost btn-sm" id="open-build-plan-btn" type="button" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-doc" /></svg>Open build-plan.md
+              </button>
+              <button class="btn btn-ghost btn-sm" id="open-tracker-btn" type="button" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>Open progress-tracker.md
+              </button>
+            </div>
+          </div>
+          <div class="roadmap-layout">
+            <article class="paper context-paper" aria-label="Current build plan">
+              <div class="paper-head">
+                <div class="paper-title-wrap">
+                  <span class="kind-chip" style="--kind:#8fe3d1">Build Plan</span>
+                  <code id="roadmap-bp-path">build-plan.md</code>
+                </div>
+                <span class="paper-meta" id="roadmap-bp-meta">Current objective</span>
+              </div>
+              <div id="roadmap-bp-rendered" class="md"></div>
+            </article>
+            <div class="roadmap-panel" aria-label="Milestones">
+              <div class="roadmap-panel-head">
+                <h3>Milestone progress</h3>
+                <span class="file-count" id="roadmap-milestone-count">0</span>
+              </div>
+              <div class="milestone-list" id="roadmap-milestones"></div>
+            </div>
+          </div>
+        </section>
+
         <section id="view-context" class="view" aria-labelledby="context-title" hidden>
           <div class="section-head">
             <div>
@@ -1778,6 +1926,10 @@ body.cards-compact .col-cards { gap: 7px; }
                     <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>Send to agent inbox
                   </button>
                 </div>
+              </div>
+              <div class="section-jump-bar" id="section-jump-bar" hidden>
+                <span>Large file — jump to section:</span>
+                <select id="section-jump" aria-label="Jump to markdown section"></select>
               </div>
               <div id="file-rendered" class="md file-rendered" tabindex="0"></div>
               <div id="context-empty" class="md-empty" hidden></div>
@@ -2021,6 +2173,14 @@ body.cards-compact .col-cards { gap: 7px; }
       if (!path || seen[path]) return;
       seen[path] = true;
       var lines = Number(info.lines);
+      var headings = Array.isArray(info.headings) ? info.headings.filter(function (h) { return h && typeof h === "object" && h.title; }).map(function (h) {
+        return {
+          level: Number(h.level) || 1,
+          title: String(h.title),
+          line: Number(h.line) || 0,
+          byte_offset: Number(h.byte_offset) || 0
+        };
+      }) : [];
       files.push({
         path: path,
         title: String(info.title || path.split("/").pop() || path),
@@ -2028,6 +2188,7 @@ body.cards-compact .col-cards { gap: 7px; }
         bytes: Number.isFinite(Number(info.bytes)) ? Math.max(0, Math.round(Number(info.bytes))) : 0,
         lines: Number.isFinite(lines) ? Math.max(0, Math.round(lines)) : 0,
         truncated: !!info.truncated,
+        headings: headings,
         content: String(entry.content == null ? "" : entry.content)
       });
     });
@@ -2080,6 +2241,7 @@ body.cards-compact .col-cards { gap: 7px; }
         status: String(it.status == null ? "open" : it.status).trim().toLowerCase() || "open",
         agent: String(it.agent == null ? "human" : it.agent).trim() || "human",
         spec_path: it.spec_path ? String(it.spec_path) : null,
+        milestone: it.milestone ? String(it.milestone) : null,
         notes: it.notes ? String(it.notes) : null,
         updated_at: it.updated_at ? String(it.updated_at) : ""
       };
@@ -2110,6 +2272,10 @@ body.cards-compact .col-cards { gap: 7px; }
       indexer_mode: String(r.indexer_mode == null ? "disabled" : r.indexer_mode),
       items: items,
       active_md: activeMd,
+      build_plan_path: r.build_plan_path ? String(r.build_plan_path) : null,
+      build_plan_md: r.build_plan_md == null ? null : String(r.build_plan_md),
+      progress_tracker_path: r.progress_tracker_path ? String(r.progress_tracker_path) : null,
+      milestones: Array.isArray(r.milestones) ? r.milestones : [],
       context_files: contextFiles,
       comments: comments,
       open_comments: openComments,
@@ -2521,6 +2687,9 @@ body.cards-compact .col-cards { gap: 7px; }
   var KINDS = {
     active: { label: "Active", color: "#ff9a3d" },
     agents: { label: "Agents", color: "#8fe3d1" },
+    "build-plan": { label: "Build Plan", color: "#8fe3d1" },
+    roadmap: { label: "Roadmap", color: "#9fe08f" },
+    rules: { label: "Rules", color: "#ffd27a" },
     design: { label: "Design", color: "#b9a8ff" },
     scope: { label: "Scope", color: "#ffb38a" },
     readme: { label: "Readme", color: "#8bc4ff" },
@@ -2529,6 +2698,23 @@ body.cards-compact .col-cards { gap: 7px; }
     spec: { label: "Spec", color: "#ffb2d2" },
     doc: { label: "Doc", color: "#b9a8ff" }
   };
+
+  var FILE_GROUPS = [
+    { key: "core", label: "Core", kinds: ["active", "agents", "scope", "readme", "handoff"] },
+    { key: "roadmap", label: "Build & Roadmap", kinds: ["build-plan", "roadmap"] },
+    { key: "design", label: "Design & UI", kinds: ["design"] },
+    { key: "rules", label: "Rules & Standards", kinds: ["rules"] },
+    { key: "plans", label: "Feature Plans", kinds: ["plan", "spec"] },
+    { key: "docs", label: "Docs", kinds: ["doc"] }
+  ];
+
+  function fileGroupKey(kind) {
+    var k = String(kind || "doc").toLowerCase();
+    for (var i = 0; i < FILE_GROUPS.length; i++) {
+      if (FILE_GROUPS[i].kinds.indexOf(k) !== -1) return FILE_GROUPS[i].key;
+    }
+    return "docs";
+  }
 
   function kindMeta(kind) {
     var key = String(kind || "doc").trim().toLowerCase();
@@ -2584,20 +2770,31 @@ body.cards-compact .col-cards { gap: 7px; }
       return;
     }
     var openCounts = commentCountsByFile();
-    listEl.innerHTML = filtered.map(function (file) {
-      var km = kindMeta(file.kind);
-      var parts = file.path.split("/");
-      var name = parts.pop();
-      var dir = parts.length ? parts.join("/") + "/" : "./";
-      var isActive = file.path === ui.contextFile;
-      var notes = openCounts[file.path] || 0;
-      return '<button class="file-item' + (isActive ? " is-active" : "") + '" type="button" data-open-file="' + esc(file.path) + '"' +
-        (isActive ? ' aria-current="true"' : "") + ' title="' + esc(file.path) + '">' +
-        '<span class="file-kind-dot" style="--kind:' + km.color + '" aria-hidden="true"></span>' +
-        '<span class="file-item-text"><span class="file-item-name">' + esc(name) + '</span>' +
-        '<span class="file-item-dir">' + esc(dir) + ' · ' + file.lines + ' L</span></span>' +
-        (notes ? '<span class="file-item-badge" title="' + notes + ' open comment' + (notes === 1 ? "" : "s") + '">' + notes + '</span>' : '') +
-        '</button>';
+    var buckets = {};
+    filtered.forEach(function (file) {
+      var gk = fileGroupKey(file.kind);
+      if (!buckets[gk]) buckets[gk] = [];
+      buckets[gk].push(file);
+    });
+    listEl.innerHTML = FILE_GROUPS.map(function (group) {
+      var groupFiles = buckets[group.key];
+      if (!groupFiles || !groupFiles.length) return "";
+      var rows = groupFiles.map(function (file) {
+        var km = kindMeta(file.kind);
+        var parts = file.path.split("/");
+        var name = parts.pop();
+        var dir = parts.length ? parts.join("/") + "/" : "./";
+        var isActive = file.path === ui.contextFile;
+        var notes = openCounts[file.path] || 0;
+        return '<button class="file-item' + (isActive ? " is-active" : "") + '" type="button" data-open-file="' + esc(file.path) + '"' +
+          (isActive ? ' aria-current="true"' : "") + ' title="' + esc(file.path) + '">' +
+          '<span class="file-kind-dot" style="--kind:' + km.color + '" aria-hidden="true"></span>' +
+          '<span class="file-item-text"><span class="file-item-name">' + esc(name) + '</span>' +
+          '<span class="file-item-dir">' + esc(dir) + ' · ' + file.lines + ' L</span></span>' +
+          (notes ? '<span class="file-item-badge" title="' + notes + ' open comment' + (notes === 1 ? "" : "s") + '">' + notes + '</span>' : '') +
+          '</button>';
+      }).join("");
+      return '<div class="file-group-label">' + esc(group.label) + '</div>' + rows;
     }).join("");
   }
 
@@ -2609,6 +2806,19 @@ body.cards-compact .col-cards { gap: 7px; }
     $("context-file-path").textContent = file.path;
     $("context-file-meta").textContent = file.lines + (file.lines === 1 ? " line" : " lines") + " · " + formatBytes(file.bytes) + (file.truncated ? " · truncated for display" : "");
     $("context-empty").hidden = true;
+    var jumpBar = $("section-jump-bar");
+    var jumpSel = $("section-jump");
+    if (jumpBar && jumpSel) {
+      if (file.truncated && Array.isArray(file.headings) && file.headings.length && isHttp()) {
+        jumpSel.innerHTML = '<option value="">Preview (first 64 KB)</option>' + file.headings.map(function (h) {
+          var indent = h.level > 1 ? "\u00a0\u00a0".repeat(h.level - 1) : "";
+          return '<option value="' + esc(h.title) + '">' + indent + esc(h.title) + " (L" + h.line + ")</option>";
+        }).join("");
+        jumpBar.hidden = false;
+      } else {
+        jumpBar.hidden = true;
+      }
+    }
     var rendered = $("file-rendered");
     rendered.hidden = false;
     if (!file.content.trim()) {
@@ -2920,16 +3130,77 @@ body.cards-compact .col-cards { gap: 7px; }
     $("history-sub").textContent = q ? note + ' Search: "' + q.slice(0, 40) + '".' : note;
   }
 
+  function renderRoadmap() {
+    var bpBtn = $("open-build-plan-btn");
+    var ptBtn = $("open-tracker-btn");
+    if (bpBtn) bpBtn.hidden = !data.build_plan_path;
+    if (ptBtn) ptBtn.hidden = !data.progress_tracker_path;
+    var bpPathEl = $("roadmap-bp-path");
+    if (bpPathEl) bpPathEl.textContent = data.build_plan_path || "build-plan.md (not created yet)";
+    var bpRendered = $("roadmap-bp-rendered");
+    if (bpRendered) {
+      if (data.build_plan_md && data.build_plan_md.trim()) {
+        bpRendered.innerHTML = renderMarkdown(data.build_plan_md);
+      } else {
+        bpRendered.innerHTML = '<p class="md-empty">No <code>build-plan.md</code> yet. Run <code>forgeflow init</code> or <code>/architect</code> to create your living build plan.</p>';
+      }
+    }
+    var milestones = Array.isArray(data.milestones) ? data.milestones : [];
+    var countEl = $("roadmap-milestone-count");
+    if (countEl) countEl.textContent = String(milestones.length);
+    var subEl = $("roadmap-sub");
+    if (subEl) {
+      var doneTotal = 0, itemTotal = 0;
+      milestones.forEach(function (m) { doneTotal += Number(m.done) || 0; itemTotal += Number(m.total) || 0; });
+      subEl.textContent = milestones.length
+        ? doneTotal + " of " + itemTotal + " tracked items complete across " + milestones.length + (milestones.length === 1 ? " milestone." : " milestones.")
+        : "Living build plan and phased milestone progress synced with your tracker.";
+    }
+    var listEl = $("roadmap-milestones");
+    if (!listEl) return;
+    if (!milestones.length) {
+      listEl.innerHTML = '<div class="milestone-empty">No milestones yet. Add one with <code>forgeflow track add "Title" --milestone "Phase 1"</code>.</div>';
+      return;
+    }
+    listEl.innerHTML = milestones.map(function (m, idx) {
+      var total = Number(m.total) || 0;
+      var done = Number(m.done) || 0;
+      var deferred = Number(m.deferred) || 0;
+      var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      var badgeCls = total > 0 && done === total ? "is-done" : (total > 0 && deferred === total ? "is-deferred" : "");
+      var badgeText = total > 0 && done === total ? "Completed" : (total > 0 && deferred === total ? "Deferred" : "In Progress");
+      var rows = (Array.isArray(m.items) ? m.items : []).map(function (it) {
+        var isDone = it.phase === "done" || it.status === "done";
+        var isDef = it.status === "deferred";
+        return '<li><button type="button" class="milestone-item' + (isDone ? " is-done" : "") + (isDef ? " is-deferred" : "") + '" data-open-id="' + esc(it.id) + '">' +
+          '<span class="milestone-check" aria-hidden="true">' + (isDone ? "✓" : "") + '</span>' +
+          '<span class="milestone-item-id">' + esc(it.id) + '</span>' +
+          '<span class="milestone-item-title">' + esc(it.title) + (isDef ? " <em>(Deferred)</em>" : "") + '</span>' +
+          '</button></li>';
+      }).join("");
+      return '<details class="milestone-card"' + (idx === 0 || badgeCls !== "is-done" ? " open" : "") + '>' +
+        '<summary class="milestone-head">' +
+          '<span class="milestone-title">' + esc(m.name) + '</span>' +
+          '<span class="milestone-badge ' + badgeCls + '">' + badgeText + '</span>' +
+          '<span class="milestone-progress">' + done + " / " + total + " (" + pct + '%)</span>' +
+        '</summary>' +
+        '<div class="milestone-bar"><span style="width:' + pct + '%"></span></div>' +
+        '<ul class="milestone-items">' + rows + '</ul>' +
+      '</details>';
+    }).join("");
+  }
+
   /* ---------- Tabs, drawer, modal, copy, live polling ---------- */
   var TAB_META = {
     board: { crumb: "Notice Board", placeholder: "Search tasks, IDs, agents, notes…", kbd: "/" },
+    roadmap: { crumb: "Roadmap & build plan", placeholder: "Search on Board or History", kbd: "" },
     context: { crumb: "Context & inbox", placeholder: "Search on Board or History", kbd: "" },
     history: { crumb: "History", placeholder: "Search history by ID, title, agent, note…", kbd: "/" }
   };
 
   function applyTabUi() {
     document.body.dataset.tab = ui.tab;
-    ["board", "context", "history"].forEach(function (tab) {
+    ["board", "roadmap", "context", "history"].forEach(function (tab) {
       var view = $("view-" + tab);
       if (view) view.hidden = ui.tab !== tab;
     });
@@ -2940,9 +3211,10 @@ body.cards-compact .col-cards { gap: 7px; }
     var meta = TAB_META[ui.tab] || TAB_META.board;
     $("crumb-view").textContent = meta.crumb;
     var search = $("search");
+    var disableSearch = ui.tab === "context" || ui.tab === "roadmap";
     search.placeholder = meta.placeholder;
-    search.disabled = ui.tab === "context";
-    $("search-wrap").classList.toggle("is-disabled", ui.tab === "context");
+    search.disabled = disableSearch;
+    $("search-wrap").classList.toggle("is-disabled", disableSearch);
     $("search-kbd").textContent = meta.kbd;
   }
 
@@ -2950,6 +3222,7 @@ body.cards-compact .col-cards { gap: 7px; }
     applyTabUi();
     renderMeta();
     renderBoard();
+    renderRoadmap();
     renderContext();
     renderHistory();
     if (ui.openId) renderDrawer();
@@ -2987,14 +3260,14 @@ body.cards-compact .col-cards { gap: 7px; }
     var item = String(params.get("item") || "").trim();
     var project = String(params.get("project") || "").trim();
     if (project) ui.project = project;
-    if (["board", "context", "history"].indexOf(tab) !== -1) ui.tab = tab;
+    if (["board", "roadmap", "context", "history"].indexOf(tab) !== -1) ui.tab = tab;
     if (file) { ui.contextFile = file; if (!tab) ui.tab = "context"; }
     else if (item && !tab) ui.tab = "board";
     return { file: file, item: item };
   }
 
   function setTab(tab) {
-    if (["board", "context", "history"].indexOf(tab) === -1 || ui.tab === tab) return;
+    if (["board", "roadmap", "context", "history"].indexOf(tab) === -1 || ui.tab === tab) return;
     if (ui.openId) closeDrawer();
     ui.tab = tab;
     applyTabUi();
@@ -3681,6 +3954,40 @@ body.cards-compact .col-cards { gap: 7px; }
     btn.hidden = window.scrollY < 260;
   }
 
+  if ($("open-build-plan-btn")) {
+    $("open-build-plan-btn").addEventListener("click", function () {
+      if (data.build_plan_path) openContextFile(data.build_plan_path);
+    });
+  }
+  if ($("open-tracker-btn")) {
+    $("open-tracker-btn").addEventListener("click", function () {
+      if (data.progress_tracker_path) openContextFile(data.progress_tracker_path);
+    });
+  }
+  if ($("section-jump")) {
+    $("section-jump").addEventListener("change", function (e) {
+      var heading = String(e.target.value || "").trim();
+      var file = currentSelectedFile();
+      if (!file || !isHttp()) return;
+      if (!heading) {
+        renderFilePaper(file);
+        return;
+      }
+      var qs = "?path=" + encodeURIComponent(file.path) + "&heading=" + encodeURIComponent(heading);
+      if (ui.project) qs += "&project=" + encodeURIComponent(ui.project);
+      fetch("/api/context" + qs, { cache: "no-store", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+        .then(function (section) {
+          var rendered = $("file-rendered");
+          if (rendered) rendered.innerHTML = renderMarkdown(section.content || "");
+          $("context-file-meta").textContent = (section.lines || 0) + " lines · section: " + heading;
+          scrollToTop(true);
+        })
+        .catch(function () {
+          showToast("Could not load section: " + heading, true);
+        });
+    });
+  }
   if ($("back-to-top")) {
     $("back-to-top").addEventListener("click", function () { scrollToTop(false); });
   }

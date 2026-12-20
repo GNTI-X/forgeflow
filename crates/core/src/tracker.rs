@@ -13,12 +13,17 @@ pub struct TrackerEvent {
     pub id: String,
     pub title: String,
     pub phase: String,  // scope | architect | develop | verify | done
-    pub status: String, // open | in_progress | blocked | accepted | done
+    pub status: String, // open | in_progress | blocked | deferred | accepted | done
     pub agent: String,
     pub spec_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone: Option<String>,
     pub notes: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
+
+pub const TRACKER_MARKER_START: &str = "<!-- forgeflow:tracker-start -->";
+pub const TRACKER_MARKER_END: &str = "<!-- forgeflow:tracker-end -->";
 
 pub fn tracker_log_path(root: &Path) -> PathBuf {
     root.join(".workflow").join("tracker.jsonl")
@@ -30,6 +35,40 @@ pub fn active_md_path(root: &Path) -> PathBuf {
 
 pub fn plans_dir(root: &Path) -> PathBuf {
     root.join(".workflow").join("plans")
+}
+
+/// Resolve the active `build-plan.md` location: `<context_dir>/build-plan.md`
+/// when a context directory is configured or detected, otherwise `.workflow/build-plan.md`.
+pub fn build_plan_path(root: &Path, cfg: &ProjectConfig) -> PathBuf {
+    if let Some(dir) = cfg.resolved_context_dir(root) {
+        root.join(dir).join("build-plan.md")
+    } else {
+        root.join(".workflow").join("build-plan.md")
+    }
+}
+
+/// Resolve the active `progress-tracker.md` location: `<context_dir>/progress-tracker.md`
+/// when a context directory is configured or detected, otherwise `.workflow/progress-tracker.md`.
+pub fn progress_tracker_path(root: &Path, cfg: &ProjectConfig) -> PathBuf {
+    if let Some(dir) = cfg.resolved_context_dir(root) {
+        root.join(dir).join("progress-tracker.md")
+    } else {
+        root.join(".workflow").join("progress-tracker.md")
+    }
+}
+
+/// Scaffold `build-plan.md` from the embedded template only if it does not already exist.
+pub fn ensure_build_plan(root: &Path, cfg: &ProjectConfig) -> Result<PathBuf> {
+    let path = build_plan_path(root, cfg);
+    if !path.exists() {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if let Some(f) = EMBEDDED_ASSETS.get_file("templates/BUILD_PLAN.template.md") {
+            fs::write(&path, f.contents())?;
+        }
+    }
+    Ok(path)
 }
 
 const WORKFLOW_IGNORE_HEADER: &str =
@@ -225,6 +264,15 @@ pub fn sync_active_md(root: &Path, cfg: &ProjectConfig) -> Result<String> {
         cfg.indexer_mode.as_str(),
         Utc::now().format("%Y-%m-%d %H:%M UTC")
     ));
+    let bp = build_plan_path(root, cfg);
+    if bp.is_file() {
+        let bp_rel = bp
+            .strip_prefix(root)
+            .unwrap_or(&bp)
+            .to_string_lossy()
+            .replace('\\', "/");
+        lines.push(format!("> Build Plan: `{bp_rel}`"));
+    }
     lines.push(String::new());
 
     if cfg.brownfield && total == 0 {
@@ -291,6 +339,156 @@ pub fn sync_active_md(root: &Path, cfg: &ProjectConfig) -> Result<String> {
     let content = lines.join("\n") + "\n";
     fs::write(active_md_path(root), &content)?;
     Ok(content)
+}
+
+fn milestone_label_for(item: &TrackerEvent) -> &str {
+    item.milestone
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("General Milestones")
+}
+
+fn is_item_done(item: &TrackerEvent) -> bool {
+    item.phase.eq_ignore_ascii_case("done") || item.status.eq_ignore_ascii_case("done")
+}
+
+fn is_item_deferred(item: &TrackerEvent) -> bool {
+    item.status.eq_ignore_ascii_case("deferred")
+}
+
+/// Group projected tracker items by milestone in first-seen order.
+pub fn group_items_by_milestone(items: &[TrackerEvent]) -> Vec<(String, Vec<TrackerEvent>)> {
+    let mut order: Vec<String> = Vec::new();
+    let mut groups: BTreeMap<String, Vec<TrackerEvent>> = BTreeMap::new();
+    for item in items {
+        let key = milestone_label_for(item).to_string();
+        if !groups.contains_key(&key) {
+            order.push(key.clone());
+        }
+        groups.entry(key).or_default().push(item.clone());
+    }
+    order
+        .into_iter()
+        .filter_map(|k| groups.remove(&k).map(|v| (k, v)))
+        .collect()
+}
+
+fn managed_tracker_block_range(content: &str) -> Option<(usize, usize)> {
+    let mut start: Option<usize> = None;
+    let mut offset = 0usize;
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if start.is_none() && trimmed == TRACKER_MARKER_START {
+            start = Some(offset);
+        } else if start.is_some() && trimmed == TRACKER_MARKER_END {
+            return Some((start.unwrap(), offset + line.len()));
+        }
+        offset += line.len();
+    }
+    None
+}
+
+/// Non-destructively project `.workflow/tracker.jsonl` into `progress-tracker.md`
+/// grouped by milestone with checkboxes and status badges.
+///
+/// If the target file already contains hand-authored prose without ForgeFlow
+/// markers, the managed block is appended without modifying a single existing line.
+pub fn sync_progress_tracker_md(root: &Path, cfg: &ProjectConfig) -> Result<PathBuf> {
+    let items = load_projected_items(root)?;
+    let path = progress_tracker_path(root, cfg);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let groups = group_items_by_milestone(&items);
+    let mut block_lines: Vec<String> = Vec::new();
+    block_lines.push(TRACKER_MARKER_START.to_string());
+    block_lines.push("## Tracked Milestones".to_string());
+    block_lines.push(String::new());
+    block_lines.push(format!(
+        "> Auto-projected from `.workflow/tracker.jsonl` ({} items). Do not edit inside these markers.",
+        items.len()
+    ));
+    block_lines.push(String::new());
+
+    if groups.is_empty() {
+        block_lines.push(
+            "- No tracked milestones yet. Add one with `forgeflow track add \"Title\" --milestone \"Phase 1\"`."
+                .to_string(),
+        );
+    } else {
+        for (idx, (milestone, group_items)) in groups.iter().enumerate() {
+            let done_count = group_items.iter().filter(|i| is_item_done(i)).count();
+            let deferred_count = group_items.iter().filter(|i| is_item_deferred(i)).count();
+            let total = group_items.len();
+            let badge = if total > 0 && done_count == total {
+                "Completed ✅"
+            } else if total > 0 && deferred_count == total {
+                "Deferred ⏸️"
+            } else {
+                "In Progress"
+            };
+            block_lines.push(format!(
+                "### {}. {} ({badge} — {done_count}/{total})",
+                idx + 1,
+                milestone
+            ));
+            block_lines.push(String::new());
+            for item in group_items {
+                let done = is_item_done(item);
+                let deferred = is_item_deferred(item);
+                let check = if done { "x" } else { " " };
+                let suffix = if deferred { " *(Deferred)*" } else { "" };
+                let spec = item
+                    .spec_path
+                    .as_deref()
+                    .map(|p| format!(" — spec: `{p}`"))
+                    .unwrap_or_default();
+                let notes = item
+                    .notes
+                    .as_deref()
+                    .map(|n| format!(" — {}", n.replace('\n', " ")))
+                    .unwrap_or_default();
+                block_lines.push(format!(
+                    "- [{check}] **{}**: {}{suffix}{spec}{notes} _({} / {})_",
+                    item.id, item.title, item.phase, item.agent
+                ));
+            }
+            block_lines.push(String::new());
+        }
+    }
+    block_lines.push(TRACKER_MARKER_END.to_string());
+    let block = block_lines.join("\n") + "\n";
+
+    let updated = if path.exists() {
+        let existing = fs::read_to_string(&path)?;
+        if let Some((start, end)) = managed_tracker_block_range(&existing) {
+            let mut out = String::with_capacity(existing.len() + block.len());
+            out.push_str(&existing[..start]);
+            out.push_str(&block);
+            out.push_str(&existing[end..]);
+            out
+        } else {
+            let mut out = existing;
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&block);
+            out
+        }
+    } else {
+        format!(
+            "# Progress Tracker — {}\n\nLiving roadmap grouped by milestone. For compact agent context, read `.workflow/ACTIVE.md` (<=120 lines) or search with `forgeflow search`.\n\n{block}",
+            cfg.project_name
+        )
+    };
+
+    fs::write(&path, updated)?;
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -361,6 +559,7 @@ mod tests {
                     status: status.to_string(),
                     agent: "opencode".to_string(),
                     spec_path: None,
+                    milestone: None,
                     notes: None,
                     updated_at: Utc::now(),
                 },
@@ -371,5 +570,65 @@ mod tests {
         let active = sync_active_md(dir.path(), &cfg).unwrap();
         assert!(active.lines().count() <= cfg.active_md_max_lines);
         assert!(active.contains("1500 total items, 1200 shipped"));
+    }
+
+    #[test]
+    fn sync_progress_tracker_preserves_hand_authored_prose_and_groups_milestones() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("context")).unwrap();
+        let existing = "# Hand-Authored Progress Tracker\n\nImportant historical narrative.\n";
+        fs::write(root.join("context/progress-tracker.md"), existing).unwrap();
+
+        let cfg = ProjectConfig::new("hybrid", true);
+        assert_eq!(
+            progress_tracker_path(root, &cfg),
+            root.join("context/progress-tracker.md")
+        );
+
+        append_event(
+            root,
+            &TrackerEvent {
+                id: "F-001".to_string(),
+                title: "Core engine".to_string(),
+                phase: "done".to_string(),
+                status: "done".to_string(),
+                agent: "antigravity".to_string(),
+                spec_path: None,
+                milestone: Some("Phase 1 — Core".to_string()),
+                notes: None,
+                updated_at: Utc::now(),
+            },
+        )
+        .unwrap();
+        append_event(
+            root,
+            &TrackerEvent {
+                id: "F-002".to_string(),
+                title: "Later audit".to_string(),
+                phase: "scope".to_string(),
+                status: "deferred".to_string(),
+                agent: "human".to_string(),
+                spec_path: None,
+                milestone: Some("Phase 2 — Governance".to_string()),
+                notes: None,
+                updated_at: Utc::now(),
+            },
+        )
+        .unwrap();
+
+        sync_progress_tracker_md(root, &cfg).unwrap();
+        let first = fs::read_to_string(root.join("context/progress-tracker.md")).unwrap();
+        assert!(first.starts_with(existing));
+        assert!(first.contains("Phase 1 — Core (Completed ✅ — 1/1)"));
+        assert!(first.contains("- [x] **F-001**: Core engine"));
+        assert!(first.contains("Phase 2 — Governance (Deferred ⏸️ — 0/1)"));
+        assert!(first.contains("*(Deferred)*"));
+
+        // Re-running must be idempotent and never duplicate the managed block.
+        sync_progress_tracker_md(root, &cfg).unwrap();
+        let second = fs::read_to_string(root.join("context/progress-tracker.md")).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(second.matches(TRACKER_MARKER_START).count(), 1);
     }
 }

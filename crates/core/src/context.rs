@@ -9,11 +9,13 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Maximum number of context files returned by discovery.
-pub const CONTEXT_FILE_LIMIT: usize = 48;
+pub const CONTEXT_FILE_LIMIT: usize = 96;
+/// Maximum headings scanned per context file for TOC / section navigation.
+pub const CONTEXT_HEADINGS_LIMIT: usize = 200;
 /// Maximum bytes read from a single context file (files are truncated beyond this).
 pub const CONTEXT_FILE_MAX_BYTES: usize = 64 * 1024;
 /// Maximum bytes stored for a highlighted quote attached to an agent comment.
@@ -32,12 +34,20 @@ const SKIP_DIRS: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HeadingAnchor {
+    pub level: usize,
+    pub title: String,
+    pub line: usize,
+    pub byte_offset: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ContextFileInfo {
     /// Repository-relative path using forward slashes (e.g. `docs/ARCHITECTURE.md`).
     pub path: String,
     /// Display title (usually the file name).
     pub title: String,
-    /// `active`, `agents`, `design`, `scope`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
+    /// `active`, `agents`, `build-plan`, `roadmap`, `design`, `scope`, `rules`, `readme`, `handoff`, `plan`, `doc`, or `spec`.
     pub kind: String,
     /// Actual on-disk size in bytes.
     pub bytes: u64,
@@ -45,6 +55,9 @@ pub struct ContextFileInfo {
     pub lines: usize,
     /// Whether the loaded content was truncated at [`CONTEXT_FILE_MAX_BYTES`].
     pub truncated: bool,
+    /// Markdown heading table of contents (scanned across the full file, capped at [`CONTEXT_HEADINGS_LIMIT`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headings: Vec<HeadingAnchor>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -59,6 +72,95 @@ impl ContextFile {
     pub fn markdown(&self) -> &str {
         &self.content
     }
+}
+
+fn classify_context_kind<'a>(rel: &str, default_kind: &'a str) -> &'a str {
+    let lower_rel = rel.to_ascii_lowercase();
+    let name = Path::new(&lower_rel)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&lower_rel);
+    if name == "build-plan.md" {
+        "build-plan"
+    } else if name == "progress-tracker.md" {
+        "roadmap"
+    } else if name == "ai-workflow-rules.md" || name == "code-standards.md" {
+        "rules"
+    } else if name.starts_with("ui-")
+        || name.starts_with("branding-")
+        || name.contains("design-system")
+        || name == "design.md"
+    {
+        "design"
+    } else if name == "project-overview.md" || name == "scope.md" {
+        "scope"
+    } else if name.ends_with("-plan.md") || lower_rel.starts_with(".workflow/plans/") {
+        "plan"
+    } else {
+        default_kind
+    }
+}
+
+fn parse_markdown_heading(line: &str) -> Option<(usize, &str)> {
+    let trimmed = line.trim_end_matches(['\r', '\n']);
+    let hashes = trimmed.bytes().take_while(|&b| b == b'#').count();
+    if !(1..=3).contains(&hashes) {
+        return None;
+    }
+    let rest = &trimmed[hashes..];
+    if !rest.starts_with(' ') && !rest.starts_with('\t') {
+        return None;
+    }
+    let title = rest.trim().trim_end_matches('#').trim();
+    if title.is_empty() {
+        return None;
+    }
+    Some((hashes, title))
+}
+
+fn scan_headings(path: &Path) -> Vec<HeadingAnchor> {
+    if !has_text_extension(path) {
+        return Vec::new();
+    }
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    let mut reader = BufReader::new(file);
+    let mut line_buf = Vec::new();
+    let mut headings = Vec::new();
+    let mut line_num = 0usize;
+    let mut byte_offset = 0usize;
+    let mut in_fence = false;
+
+    loop {
+        line_buf.clear();
+        let Ok(read) = reader.read_until(b'\n', &mut line_buf) else {
+            break;
+        };
+        if read == 0 {
+            break;
+        }
+        line_num += 1;
+        let line = String::from_utf8_lossy(&line_buf);
+        let trimmed_start = line.trim_start();
+        if trimmed_start.starts_with("```") || trimmed_start.starts_with("~~~") {
+            in_fence = !in_fence;
+        } else if !in_fence {
+            if let Some((level, title)) = parse_markdown_heading(&line) {
+                headings.push(HeadingAnchor {
+                    level,
+                    title: title.to_string(),
+                    line: line_num,
+                    byte_offset,
+                });
+                if headings.len() >= CONTEXT_HEADINGS_LIMIT {
+                    break;
+                }
+            }
+        }
+        byte_offset += read;
+    }
+    headings
 }
 
 fn title_for(rel: &str) -> String {
@@ -174,6 +276,7 @@ impl Discovery {
         }
         let truncated = meta.len() > CONTEXT_FILE_MAX_BYTES as u64;
         let lines = count_lines_capped(&full).unwrap_or(0);
+        let headings = scan_headings(&full);
         self.seen.insert(rel.clone());
         self.files.push(ContextFileInfo {
             path: rel.clone(),
@@ -182,6 +285,7 @@ impl Discovery {
             bytes: meta.len(),
             lines,
             truncated,
+            headings,
         });
     }
 
@@ -225,7 +329,12 @@ impl Discovery {
                 continue;
             }
             let rel = format!("{rel_dir}/{name}");
-            self.push_path(root, &rel, kind);
+            let classified = if kind == "doc" || kind == "context" {
+                classify_context_kind(&rel, kind)
+            } else {
+                kind
+            };
+            self.push_path(root, &rel, classified);
         }
     }
 }
@@ -279,14 +388,28 @@ fn discover_info(root: &Path) -> Result<Vec<ContextFileInfo>> {
     // Core workflow context, in reading order.
     d.push_path(root, ".workflow/ACTIVE.md", "active");
     d.push_path(root, "AGENTS.md", "agents");
+    d.push_path(root, ".workflow/build-plan.md", "build-plan");
+    d.push_path(root, "context/build-plan.md", "build-plan");
+    d.push_path(root, ".workflow/progress-tracker.md", "roadmap");
+    d.push_path(root, "context/progress-tracker.md", "roadmap");
     d.push_path(root, ".workflow/design.md", "design");
     d.push_path(root, ".workflow/scope/scope.md", "scope");
     d.push_path(root, "README.md", "readme");
     d.push_path(root, "design.md", "design");
     d.push_path(root, ".workflow/HANDOFF.md", "handoff");
 
-    // Plans and docs, sorted deterministically.
+    // Plans, context/, and docs, sorted deterministically.
     d.walk_dir(root, ".workflow/plans", "plan", 0);
+    d.walk_dir(root, "context", "doc", 0);
+    if let Ok(cfg) = crate::config::ProjectConfig::load(root) {
+        if let Some(custom_dir) = cfg.context_dir.as_deref() {
+            if let Ok(norm) = normalize_rel_path(custom_dir) {
+                if norm != "context" && norm != "docs" && !norm.starts_with(".workflow") {
+                    d.walk_dir(root, &norm, "doc", 0);
+                }
+            }
+        }
+    }
     d.walk_dir(root, "docs", "doc", 0);
 
     // Tracker spec plans (only repository-relative paths inside the root).
@@ -330,6 +453,89 @@ pub fn load_context_files(root: &Path) -> Result<Vec<ContextFile>> {
         }
     }
     Ok(out)
+}
+
+/// Read a single markdown section (matching `heading` case-insensitively) from
+/// a discovered context file, stopping at the next heading of equal or higher level.
+/// Useful for large files (> 64 KiB) such as a multi-year `progress-tracker.md`.
+pub fn read_context_section(root: &Path, path: &str, heading: &str) -> Result<ContextFile> {
+    let rel = normalize_rel_path(path)?;
+    let target_heading = heading.trim().trim_start_matches('#').trim();
+    if target_heading.is_empty() {
+        bail!("Heading is required");
+    }
+    let info = discover_info(root)?
+        .into_iter()
+        .find(|f| f.path == rel)
+        .with_context(|| {
+            format!(
+                "Unknown context file: {rel}. Use context_files (or `forgeflow context list`) to list available files."
+            )
+        })?;
+    let full = root.join(&info.path);
+    let file =
+        File::open(&full).with_context(|| format!("Failed to open context file {}", info.path))?;
+    let mut reader = BufReader::new(file);
+    let mut line_buf = Vec::new();
+    let mut in_fence = false;
+    let mut capturing_level: Option<usize> = None;
+    let mut out = String::new();
+    let mut truncated = false;
+
+    loop {
+        line_buf.clear();
+        let read = reader.read_until(b'\n', &mut line_buf)?;
+        if read == 0 {
+            break;
+        }
+        let line = String::from_utf8_lossy(&line_buf);
+        let trimmed_start = line.trim_start();
+        if trimmed_start.starts_with("```") || trimmed_start.starts_with("~~~") {
+            in_fence = !in_fence;
+        } else if !in_fence {
+            if let Some((level, title)) = parse_markdown_heading(&line) {
+                if let Some(cap_level) = capturing_level {
+                    if level <= cap_level {
+                        break;
+                    }
+                } else if title.eq_ignore_ascii_case(target_heading) {
+                    capturing_level = Some(level);
+                }
+            }
+        }
+        if capturing_level.is_some() {
+            if out.len() + line.len() > CONTEXT_FILE_MAX_BYTES {
+                let remaining = CONTEXT_FILE_MAX_BYTES.saturating_sub(out.len());
+                if remaining > 0 {
+                    let mut end = remaining;
+                    while !line.is_char_boundary(end) && end > 0 {
+                        end -= 1;
+                    }
+                    out.push_str(&line[..end]);
+                }
+                truncated = true;
+                break;
+            }
+            out.push_str(&line);
+        }
+    }
+
+    if capturing_level.is_none() {
+        bail!("Heading not found in {rel}: {target_heading}");
+    }
+    let lines = if out.trim_end_matches(['\r', '\n']).is_empty() {
+        0
+    } else {
+        out.trim_end_matches(['\r', '\n']).lines().count()
+    };
+    Ok(ContextFile {
+        info: ContextFileInfo {
+            lines,
+            truncated,
+            ..info
+        },
+        content: out,
+    })
 }
 
 /// Read one discovered context file by repository-relative path.
@@ -460,6 +666,7 @@ mod tests {
                 status: "open".to_string(),
                 agent: "opencode".to_string(),
                 spec_path: Some(".workflow/scope/F-001.md".to_string()),
+                milestone: None,
                 notes: None,
                 updated_at: chrono::Utc::now(),
             },
@@ -507,6 +714,7 @@ mod tests {
                 status: "open".to_string(),
                 agent: "opencode".to_string(),
                 spec_path: Some("docs-link/ARCH.md".to_string()),
+                milestone: None,
                 notes: None,
                 updated_at: chrono::Utc::now(),
             },
@@ -544,5 +752,72 @@ mod tests {
                 && f.info.path != "docs-link/ARCH.md"
                 && !f.info.path.starts_with("docs/")
         }));
+    }
+
+    #[test]
+    fn discovers_context_dir_with_smart_kinds_and_reads_sections() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("context")).unwrap();
+        fs::write(
+            root.join("context/build-plan.md"),
+            "# Build Plan\n\n## Current Objective\nShip v0.2\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/progress-tracker.md"),
+            "# Progress Tracker\n\n## Phase 1 — Core\nDone item.\n\n### Details\nSub-detail.\n\n## Phase 2 — UI\nNext item.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/ui-tokens.md"),
+            "# Tokens\nColor palette.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/ai-workflow-rules.md"),
+            "# Rules\nInvariants.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/pwa-plan.md"),
+            "# PWA Plan\nOffline support.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/project-overview.md"),
+            "# Overview\nProduct summary.\n",
+        )
+        .unwrap();
+
+        let files = discover_context_files(root).unwrap();
+        let kind_of = |p: &str| {
+            files
+                .iter()
+                .find(|f| f.path == p)
+                .map(|f| f.kind.as_str())
+                .unwrap_or("")
+        };
+        assert_eq!(kind_of("context/build-plan.md"), "build-plan");
+        assert_eq!(kind_of("context/progress-tracker.md"), "roadmap");
+        assert_eq!(kind_of("context/ui-tokens.md"), "design");
+        assert_eq!(kind_of("context/ai-workflow-rules.md"), "rules");
+        assert_eq!(kind_of("context/pwa-plan.md"), "plan");
+        assert_eq!(kind_of("context/project-overview.md"), "scope");
+
+        let pt = files
+            .iter()
+            .find(|f| f.path == "context/progress-tracker.md")
+            .unwrap();
+        assert!(pt.headings.iter().any(|h| h.title == "Phase 1 — Core"));
+        assert!(pt.headings.iter().any(|h| h.title == "Phase 2 — UI"));
+
+        let sec =
+            read_context_section(root, "context/progress-tracker.md", "phase 1 — core").unwrap();
+        assert!(sec.content.contains("Done item."));
+        assert!(sec.content.contains("Sub-detail."));
+        assert!(!sec.content.contains("Next item."));
+
+        assert!(read_context_section(root, "context/progress-tracker.md", "Missing").is_err());
     }
 }

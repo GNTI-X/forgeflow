@@ -65,11 +65,14 @@ Read existing files first. Keep them project-specific: names, paths, commands, t
    - Missing or stub: write a complete README — title, 1–2 paragraph product description, key features, quickstart with prerequisites and verified commands, configuration/env vars, architecture/docs links, project structure, testing, contributing and license/attribution (preserve existing LICENSE/NOTICE references).
    - Existing real README: preserve its content, voice, badges, and attribution; verify commands/links/versions; fill only missing critical sections and fix clear drift. If a user-authored claim conflicts with code, flag it in your report rather than silently rewriting their narrative.
 
-6. **Tracker, Notice Board, and index**: never invent roadmap commitments or fake shipped items. However, when `.workflow/tracker.jsonl` is empty (so the Notice Board would look blank after onboarding), **seed it from verified repository evidence**:
-   - Add real shipped milestones with `--phase done` backed by actual git tags, releases, merged PRs, or CHANGELOG entries (include the tag/PR/commit ref in `--notes`).
-   - Add real open/candidate next slices with `--phase scope` (or `--phase architect`) sourced directly from `## Candidate Next Slices` and `## Open Questions` in `.workflow/scope/scope.md`, clearly labeled as inferred/open decisions when unconfirmed.
+6. **Tracker, Build Plan, Notice Board, and index**: never invent roadmap commitments or fake shipped items.
+   - If the repository already has a top-level `context/` folder (e.g. `context/architecture.md`, `context/ui-tokens.md`, `context/build-plan.md`, `context/progress-tracker.md`), **adopt it in-place** instead of duplicating files into `.workflow/`. `forgeflow onboard` recognizes those equivalents automatically.
+   - If `build-plan.md` is missing or still contains template placeholders, populate it with the current objective and step-by-step implementation sequence.
+   - When `.workflow/tracker.jsonl` is empty (so the Notice Board would look blank after onboarding), **seed it from verified repository evidence**:
+     - Add real shipped milestones with `--phase done --milestone "<Phase Name>"` backed by actual git tags, releases, merged PRs, `progress-tracker.md` phases, or CHANGELOG entries (include the tag/PR/commit ref in `--notes`).
+     - Add real open/candidate next slices with `--phase scope` (or `--phase architect`) and `--milestone` sourced directly from `## Candidate Next Slices` and `## Open Questions` in `.workflow/scope/scope.md`, clearly labeled as inferred/open decisions when unconfirmed.
    - Ensure `.workflow/scope/scope.md` stays consistent with `.workflow/tracker.jsonl`.
-   - Run `forgeflow track sync` so `.workflow/ACTIVE.md`, `board-data.js`, and the global registry reflect the seeded board, and run `forgeflow index` when the indexer is enabled.
+   - Run `forgeflow track sync` so `.workflow/ACTIVE.md`, `progress-tracker.md` (non-destructively inside managed markers), `board-data.js`, and the global registry reflect the seeded board, and run `forgeflow index` when the indexer is enabled.
 
 ## Step 4 — Self-Review Gate (must pass before reporting)
 - [ ] `forgeflow onboard --check` exits zero with `onboarding.complete: true` and `5/5` ready; `forgeflow doctor` reports onboarding complete.

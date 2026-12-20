@@ -12,7 +12,7 @@ use forgeflow_core::comments::{
     add_comment, list_comments, open_comment_count, reply_to_comment, set_comment_status,
 };
 use forgeflow_core::config::{IndexerMode, ProjectConfig, WorkflowDepth};
-use forgeflow_core::context::{discover_context_files, read_context_file};
+use forgeflow_core::context::{discover_context_files, read_context_file, read_context_section};
 use forgeflow_core::continuity::{build_handoff_brief, write_handoff_md, HandoffOptions};
 use forgeflow_core::feedback::{submit_with_gh, FeedbackDraft, FeedbackKind};
 use forgeflow_core::mcp_config::{install_mcp_configs, mcp_config_status, McpReport};
@@ -21,8 +21,9 @@ use forgeflow_core::onboarding::{
 };
 use forgeflow_core::registry::ProjectRegistry;
 use forgeflow_core::tracker::{
-    active_md_path, append_event, create_plan_file, init_workflow_dirs, load_projected_items,
-    next_feature_id, sync_active_md, TrackerEvent, WORKFLOW_IGNORE_ENTRIES,
+    active_md_path, append_event, create_plan_file, ensure_build_plan, init_workflow_dirs,
+    load_projected_items, next_feature_id, sync_active_md, sync_progress_tracker_md, TrackerEvent,
+    WORKFLOW_IGNORE_ENTRIES,
 };
 use forgeflow_core::update::{
     check_for_update, check_for_update_force, cli_asset_name, onnx_companion_runtime,
@@ -82,6 +83,9 @@ enum Commands {
         /// Skip wiring ForgeFlow's local MCP server into agent configs
         #[arg(long)]
         no_mcp: bool,
+        /// Optional human-facing context directory (e.g. `context`); auto-detected if `context/` exists
+        #[arg(long)]
+        context_dir: Option<String>,
         /// Skip generating .workflow/board.html notice board
         #[arg(long)]
         no_board: bool,
@@ -250,6 +254,17 @@ enum ContextAction {
         #[arg(long)]
         json: bool,
     },
+    /// Print a single markdown section from a context file (useful for files > 64 KiB)
+    Section {
+        /// Repository-relative path from `forgeflow context list`
+        path: String,
+        /// Heading text to extract (case-insensitive match)
+        #[arg(long)]
+        heading: String,
+        /// Emit JSON with metadata + section content
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -315,6 +330,9 @@ enum TrackAction {
         /// Also scaffold .workflow/plans/NNN-slug.md
         #[arg(long, default_value_t = true)]
         with_plan: bool,
+        /// Optional milestone/phase grouping (e.g. "Phase 1 — Core")
+        #[arg(long)]
+        milestone: Option<String>,
         /// Optional notes
         #[arg(long)]
         notes: Option<String>,
@@ -326,12 +344,15 @@ enum TrackAction {
         /// New phase: scope | architect | develop | verify | done
         #[arg(long)]
         phase: Option<String>,
-        /// New status: open | in_progress | blocked | accepted | done
+        /// New status: open | in_progress | blocked | deferred | accepted | done
         #[arg(long)]
         status: Option<String>,
         /// Agent name (defaults to keeping the current value on update)
         #[arg(long)]
         agent: Option<String>,
+        /// Optional milestone/phase grouping (e.g. "Phase 1 — Core")
+        #[arg(long)]
+        milestone: Option<String>,
         /// Optional notes
         #[arg(long)]
         notes: Option<String>,
@@ -365,9 +386,20 @@ fn main() -> Result<()> {
             indexer,
             hooks,
             no_mcp,
+            context_dir,
             no_board,
         } => cmd_init(
-            &root, name, agents, all_agents, global, depth, indexer, hooks, no_mcp, no_board,
+            &root,
+            name,
+            agents,
+            all_agents,
+            global,
+            depth,
+            indexer,
+            hooks,
+            no_mcp,
+            context_dir,
+            no_board,
         ),
         Commands::Connect {
             agents,
@@ -430,6 +462,7 @@ fn cmd_init(
     indexer_str: String,
     hooks: bool,
     no_mcp: bool,
+    context_dir: Option<String>,
     no_board: bool,
 ) -> Result<()> {
     let project_name = name.unwrap_or_else(|| {
@@ -466,9 +499,18 @@ fn cmd_init(
     cfg.depth = depth;
     cfg.indexer_mode = indexer_mode;
     cfg.installed_agents = target_agents.iter().map(|a| a.slug().to_string()).collect();
+    if let Some(dir) = context_dir {
+        let norm = forgeflow_core::context::normalize_rel_path(&dir)?;
+        cfg.context_dir = Some(norm);
+    } else if matches!(fs::symlink_metadata(root.join("context")), Ok(m) if m.is_dir() && !m.file_type().is_symlink())
+    {
+        cfg.context_dir = Some("context".to_string());
+    }
     cfg.save(root)?;
 
+    let _ = ensure_build_plan(root, &cfg);
     sync_active_md(root, &cfg)?;
+    let _ = sync_progress_tracker_md(root, &cfg);
     if !no_board {
         write_static_board(root, &cfg)?;
     }
@@ -921,6 +963,7 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
             phase,
             agent,
             with_plan,
+            milestone,
             notes,
         } => {
             let id = next_feature_id(root)?;
@@ -942,11 +985,13 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
                 status: "open".to_string(),
                 agent,
                 spec_path: spec_path.clone(),
+                milestone,
                 notes,
                 updated_at: Utc::now(),
             };
             append_event(root, &ev)?;
             sync_active_md(root, &cfg)?;
+            let _ = sync_progress_tracker_md(root, &cfg);
             let _ = write_static_board(root, &cfg);
             let _ = ProjectRegistry::register_project(root, &cfg);
             println!("{} Added {} — {}", "✓".green(), id.bold(), title);
@@ -959,6 +1004,7 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
             phase,
             status,
             agent,
+            milestone,
             notes,
         } => {
             let items = load_projected_items(root)?;
@@ -973,11 +1019,13 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
                 status: status.unwrap_or(current.status),
                 agent: agent.unwrap_or(current.agent),
                 spec_path: current.spec_path,
+                milestone: milestone.or(current.milestone),
                 notes: notes.or(current.notes),
                 updated_at: Utc::now(),
             };
             append_event(root, &updated)?;
             sync_active_md(root, &cfg)?;
+            let _ = sync_progress_tracker_md(root, &cfg);
             let _ = write_static_board(root, &cfg);
             let _ = ProjectRegistry::register_project(root, &cfg);
             println!(
@@ -1010,11 +1058,17 @@ fn cmd_track(root: &Path, action: TrackAction) -> Result<()> {
         }
         TrackAction::Sync { quiet } => {
             sync_active_md(root, &cfg)?;
+            let tracker_path = sync_progress_tracker_md(root, &cfg)?;
             let _ = write_static_board(root, &cfg);
             let _ = ProjectRegistry::register_project(root, &cfg);
             if !quiet {
+                let rel = tracker_path
+                    .strip_prefix(root)
+                    .unwrap_or(&tracker_path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 println!(
-                    "{} Synced .workflow/ACTIVE.md, board-data.js, and global registry.",
+                    "{} Synced .workflow/ACTIVE.md, {rel}, board-data.js, and global registry.",
                     "✓".green()
                 );
             }
@@ -1209,7 +1263,11 @@ fn board_response(
             let (target_root, _) = resolve_board_project(root, cfg, query)?;
             let target = query_param(query, "path")
                 .ok_or_else(|| anyhow::anyhow!("Missing ?path= query parameter"))?;
-            let file = read_context_file(&target_root, &target)?;
+            let heading = query_param(query, "heading").filter(|s| !s.trim().is_empty());
+            let file = match heading.as_deref() {
+                Some(h) => read_context_section(&target_root, &target, h)?,
+                None => read_context_file(&target_root, &target)?,
+            };
             Ok((
                 200,
                 serde_json::to_string(&file)?,
@@ -1540,6 +1598,21 @@ fn cmd_context(root: &Path, action: ContextAction) -> Result<()> {
         }
         ContextAction::Show { path, json } => {
             let file = read_context_file(root, &path)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&file)?);
+            } else {
+                print!("{}", file.content);
+                if !file.content.ends_with('\n') {
+                    println!();
+                }
+            }
+        }
+        ContextAction::Section {
+            path,
+            heading,
+            json,
+        } => {
+            let file = read_context_section(root, &path, &heading)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&file)?);
             } else {
@@ -2894,5 +2967,67 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(missing.contains("no SHA256SUMS entry"), "{missing}");
+    }
+
+    #[test]
+    fn board_response_serves_milestones_and_context_sections() {
+        let (dir, mut cfg, html) = fixture();
+        let root = dir.path();
+        fs::create_dir_all(root.join("context")).unwrap();
+        cfg.context_dir = Some("context".to_string());
+        cfg.save(root).unwrap();
+        fs::write(
+            root.join("context/build-plan.md"),
+            "# Build Plan\n\n## Current Objective\nHybrid engine.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/progress-tracker.md"),
+            "# Tracker\n\n## Phase 1\nShipped core.\n\n## Phase 2\nShipped UI.\n",
+        )
+        .unwrap();
+        append_event(
+            root,
+            &TrackerEvent {
+                id: "F-001".to_string(),
+                title: "Core".to_string(),
+                phase: "done".to_string(),
+                status: "done".to_string(),
+                agent: "antigravity".to_string(),
+                spec_path: None,
+                milestone: Some("Phase 1".to_string()),
+                notes: None,
+                updated_at: Utc::now(),
+            },
+        )
+        .unwrap();
+
+        let (status, body, _) = call(root, &cfg, &html, "GET", "/api/state", "", "", "");
+        assert_eq!(status, 200);
+        let state = json_body(&body);
+        assert_eq!(state["build_plan_path"], "context/build-plan.md");
+        assert_eq!(
+            state["progress_tracker_path"],
+            "context/progress-tracker.md"
+        );
+        assert_eq!(state["milestones"].as_array().unwrap().len(), 1);
+        assert_eq!(state["milestones"][0]["name"], "Phase 1");
+        assert_eq!(state["milestones"][0]["done"], 1);
+
+        let (status, body, _) = call(
+            root,
+            &cfg,
+            &html,
+            "GET",
+            "/api/context",
+            "path=context%2Fprogress-tracker.md&heading=Phase%201",
+            "",
+            "",
+        );
+        assert_eq!(status, 200);
+        let sec = json_body(&body);
+        let content = sec["content"].as_str().unwrap();
+        assert!(content.contains("Shipped core."));
+        assert!(!content.contains("Shipped UI."));
     }
 }
