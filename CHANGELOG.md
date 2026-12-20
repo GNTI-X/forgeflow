@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- **Hybrid Context & Roadmap Engine (`F-015`)**: combines ForgeFlow's bounded agent memory (`AGENTS.md <= 170L`, `ACTIVE.md <= 120L`, `tracker.jsonl`, incremental BLAKE3 + FTS5/ONNX search) with the human-readable `context/` book workflow (`build-plan.md`, phased `progress-tracker.md`, modular `ui-*.md` and `*-plan.md` docs).
+  - **Native `context/` adoption**: `ProjectConfig::context_dir` and `resolved_context_dir()` auto-detect top-level `context/` directories; `init --context-dir <dir>` supports explicit opt-in for greenfield repos. `onboarding.rs` accepts `context/architecture.md`, `context/ui-tokens.md`, `context/ui-context.md`, `context/project-overview.md`, and `context/progress-tracker.md` without forcing duplication. `crates/indexer/src/store.rs` incrementally indexes `context/` (and custom `context_dir`).
+  - **Smart categorization & large-file section reader**: raised `CONTEXT_FILE_LIMIT` to `96`, added `HeadingAnchor` markdown TOC scanning (capped at 200 headings across full files), smart `classify_context_kind()` (`build-plan`, `roadmap`, `rules`, `design`, `scope`, `plan`), and `read_context_section()` exposed via `forgeflow context section <path> --heading <text>` and `GET /api/context?path=...&heading=...`.
+  - **Dual-layer tracking**: added `assets/templates/BUILD_PLAN.template.md`, optional `TrackerEvent::milestone`, `status = "deferred"`, `build_plan_path()`, `progress_tracker_path()`, `ensure_build_plan()`, `group_items_by_milestone()`, and non-destructive managed-marker `sync_progress_tracker_md()` (preserves hand-authored prose). Added `--milestone` to `forgeflow track add`/`update` and a 1-line `Build Plan` pointer in `ACTIVE.md`.
+  - **Roadmap & Build Plan view (Web + Desktop)**: extended `BoardState` with `build_plan_path`, `build_plan_md`, `progress_tracker_path`, and `milestones` (`MilestoneSummary`). Added the **Roadmap** tab, grouped Context file rail (`Core`, `Build & Roadmap`, `Design & UI`, `Rules & Standards`, `Feature Plans`, `Docs`), and `#section-jump` dropdown for files > 64 KiB in `assets/board.html`, plus `Tab::Roadmap`, `--tab roadmap`, Roadmap panel, and grouped Context sidebar in `desktop/`.
+  - **Skills & managed router block**: aligned `AGENTS.managed-block.md`, `/onboard`, `/architect`, and `/sync` with `build-plan.md`, `--milestone`, and on-demand section reads.
+
 ## [0.1.3] - 2026-12-19
 
 ### Added
