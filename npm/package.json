@@ -1,6 +1,6 @@
 {
   "name": "@gnti-x/forgeflow",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Universal coding-agent workflow CLI, desktop Mission Control, sharded project tracker, Notice Board & EmbeddingGemma 2 ONNX context indexer (prebuilt native binaries).",
   "license": "Apache-2.0",
   "author": "ForgeFlow Contributors",

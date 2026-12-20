@@ -2,6 +2,7 @@
 
 use crate::state::{
     comment_prompt, format_minute, format_short, format_stamp, AppState, CommentFilter,
+    PlanDialogTab,
 };
 use crate::theme::{self, Palette};
 use crate::ui::{self, fs};
@@ -9,7 +10,7 @@ use crate::view;
 use forgeflow_core::comments::AgentComment;
 use forgeflow_core::context::ContextFileInfo;
 use forgeflow_core::tracker::TrackerEvent;
-use rune::{col, el, row, text, text_input, Align, Color, El, ScrollSpec, TextStyle};
+use rune::{col, el, row, spacer, text, text_input, Align, Color, El, ScrollSpec, TextStyle};
 
 fn c(hex: u32) -> Color {
     Color::srgb(hex)
@@ -657,8 +658,10 @@ pub fn context(s: &AppState, p: &Palette) -> El {
     row()
         .key("context-view")
         .w_full()
+        .grow(1.0)
+        .min_h(0.0)
         .gap(14.0)
-        .items_start()
+        .items_stretch()
         .child(file_rail(s, p))
         .child(paper(s, p))
         .child(context_side(s, p))
@@ -882,6 +885,8 @@ fn file_rail(s: &AppState, p: &Palette) -> El {
     col()
         .key("context-rail")
         .w(188.0)
+        .h_full()
+        .min_h(0.0)
         .gap(9.0)
         .padding(10.0)
         .radius(16.0)
@@ -913,7 +918,7 @@ fn file_rail(s: &AppState, p: &Palette) -> El {
                         .on_edit(|s: &mut AppState| &mut s.file_search),
                 ),
         )
-        .child(list.max_h(610.0).scroll(ScrollSpec::default()))
+        .child(list.grow(1.0).min_h(0.0).scroll(ScrollSpec::default()))
 }
 
 fn file_item(s: &AppState, p: &Palette, file: &ContextFileInfo) -> El {
@@ -1006,7 +1011,10 @@ fn paper(s: &AppState, p: &Palette) -> El {
     let mut sheet = col()
         .key("context-paper")
         .grow(1.0)
+        .h_full()
+        .min_h(0.0)
         .min_w(0.0)
+        .scroll(ScrollSpec::default())
         .radius(20.0)
         .padding(20.0)
         .fill(p.cream)
@@ -1513,7 +1521,11 @@ fn check_line(p: &Palette, rest: &str, checked: bool, code_bg: Color) -> El {
 
 fn context_side(s: &AppState, p: &Palette) -> El {
     col()
+        .key("context-side")
         .w(268.0)
+        .h_full()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
         .gap(12.0)
         .items_start()
         .child(budget_card(s, p))
@@ -2024,6 +2036,190 @@ fn comment_card(s: &AppState, p: &Palette, comment: &AgentComment) -> El {
         );
     }
     card
+}
+
+/* ------------------------------------------------------ Plan & Tracker Modal */
+
+pub fn plan_dialog(s: &AppState, active_tab: PlanDialogTab, p: &Palette) -> El {
+    let mut tab_bar = row()
+        .gap(4.0)
+        .padding(3.0)
+        .radius(999.0)
+        .fill(p.surface2)
+        .border(1.0, p.line);
+    for (tab, label) in [
+        (PlanDialogTab::BuildPlan, "Build Plan"),
+        (PlanDialogTab::ProgressTracker, "Progress Tracker"),
+    ] {
+        let active = active_tab == tab;
+        tab_bar = tab_bar.child(
+            row()
+                .key(format!("plan-tab-{label}"))
+                .h(28.0)
+                .px(12.0)
+                .center()
+                .radius(999.0)
+                .fill(if active {
+                    p.orange
+                } else {
+                    Color::TRANSPARENT
+                })
+                .focusable(true)
+                .role("tab")
+                .on_press(move |s: &mut AppState| s.plan_dialog = Some(tab))
+                .child(
+                    text(label)
+                        .font(fs(11.5, 700.0))
+                        .color(if active { p.dark_ink } else { p.ink_soft }),
+                ),
+        );
+    }
+
+    let body = match active_tab {
+        PlanDialogTab::BuildPlan => {
+            if let Some(md) = s.build_plan_md.as_deref().filter(|m| !m.trim().is_empty()) {
+                col()
+                    .w_full()
+                    .gap(8.0)
+                    .padding(18.0)
+                    .radius(14.0)
+                    .fill(p.cream)
+                    .child(text(md.to_string()).font(fs(12.0, 500.0)).color(p.ink_on_cream).wrap())
+            } else {
+                col()
+                    .w_full()
+                    .padding(18.0)
+                    .radius(14.0)
+                    .fill(p.surface2)
+                    .child(
+                        text("No build-plan.md yet. Run `forgeflow init` or `/architect` to create your living build plan.")
+                            .font(fs(12.0, 500.0))
+                            .color(p.muted)
+                            .wrap(),
+                    )
+            }
+        }
+        PlanDialogTab::ProgressTracker => {
+            let mut list = col().w_full().gap(10.0);
+            if s.milestones.is_empty() {
+                list = list.child(
+                    text("No milestones yet. Add one with `forgeflow track add \"Title\" --milestone \"Phase 1\"`.")
+                        .font(fs(12.0, 500.0))
+                        .color(p.muted)
+                        .wrap(),
+                );
+            } else {
+                for (mi, m) in s.milestones.iter().enumerate() {
+                    let badge_color = if m.total > 0 && m.done == m.total {
+                        p.mint
+                    } else if m.total > 0 && m.deferred == m.total {
+                        c(0xffd27a)
+                    } else {
+                        p.orange_light
+                    };
+                    let mut card = col()
+                        .key(format!("dlg-ms-{mi}"))
+                        .w_full()
+                        .gap(6.0)
+                        .padding(12.0)
+                        .radius(12.0)
+                        .fill(p.surface2)
+                        .border(1.0, p.line)
+                        .child(
+                            row()
+                                .w_full()
+                                .items_center()
+                                .gap(8.0)
+                                .child(
+                                    text(m.name.clone())
+                                        .font(fs(12.5, 700.0))
+                                        .color(p.ink)
+                                        .grow(1.0)
+                                        .min_w(0.0),
+                                )
+                                .child(
+                                    text(format!("{}/{}", m.done, m.total))
+                                        .font(fs(11.0, 700.0))
+                                        .color(badge_color),
+                                ),
+                        );
+                    for (ii, it) in m.items.iter().enumerate() {
+                        let done = it.phase.eq_ignore_ascii_case("done")
+                            || it.status.eq_ignore_ascii_case("done");
+                        card = card.child(
+                            row()
+                                .key(format!("dlg-ms-{mi}-{ii}"))
+                                .w_full()
+                                .gap(8.0)
+                                .items_center()
+                                .child(
+                                    text(if done { "✓" } else { "○" })
+                                        .font(fs(11.0, 800.0))
+                                        .color(if done { p.mint } else { p.muted }),
+                                )
+                                .child(text(it.id.clone()).font(fs(10.0, 700.0)).color(p.faint))
+                                .child(
+                                    text(it.title.clone())
+                                        .font(fs(11.5, 500.0))
+                                        .color(if done { p.muted } else { p.ink_soft })
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .wrap(),
+                                ),
+                        );
+                    }
+                    list = list.child(card);
+                }
+            }
+            list
+        }
+    };
+
+    let open_path = match active_tab {
+        PlanDialogTab::BuildPlan => s.build_plan_path.clone(),
+        PlanDialogTab::ProgressTracker => s.progress_tracker_path.clone(),
+    };
+    let mut foot = row().w_full().items_center().gap(8.0).child(spacer());
+    if let Some(path) = open_path {
+        foot = foot.child(ui::ghost_button(
+            p,
+            "plan-dialog-open-context",
+            "Open full file in Context",
+            move |s: &mut AppState| {
+                s.plan_dialog = None;
+                s.open_context_file(&path, true);
+            },
+        ));
+    }
+    foot = foot.child(ui::ghost_button(
+        p,
+        "plan-dialog-close",
+        "Close",
+        |s: &mut AppState| s.plan_dialog = None,
+    ));
+
+    col()
+        .key("plan-dialog")
+        .pin(Some(48.0), Some(72.0), Some(48.0), Some(72.0))
+        .padding(20.0)
+        .gap(14.0)
+        .radius(22.0)
+        .fill(p.surface)
+        .border(1.0, p.line_strong)
+        .box_shadow(theme::shadow(p, 24.0, 64.0, 0.72))
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(12.0)
+                .child(tab_bar)
+                .child(spacer())
+                .child(view::close_button(p, |s: &mut AppState| {
+                    s.plan_dialog = None;
+                })),
+        )
+        .child(body.grow(1.0).min_h(0.0).scroll(ScrollSpec::default()))
+        .child(foot)
 }
 
 /* ----------------------------------------------------------------- Drawer */

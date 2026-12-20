@@ -1,7 +1,7 @@
 //! Mission Control shell: project rail, top bar, kanban board and the overlay task drawer.
 
 use crate::panels;
-use crate::state::{format_day, AppState, Tab};
+use crate::state::{format_day, AppState, PlanDialogTab, Tab};
 use crate::theme::{self, Palette};
 use crate::ui::{self, fs};
 use forgeflow_core::tracker::TrackerEvent;
@@ -33,6 +33,14 @@ fn workspace(s: &AppState, p: &Palette) -> El {
             .fill(Color::BLACK.alpha(0.30))
             .on_press(|s: &mut AppState| s.selected_task = None);
         main = main.child(scrim).child(panels::drawer(s, task, p));
+    } else if let Some(dialog_tab) = s.plan_dialog {
+        let scrim = el()
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .fill(Color::BLACK.alpha(0.45))
+            .on_press(|s: &mut AppState| s.plan_dialog = None);
+        main = main
+            .child(scrim)
+            .child(panels::plan_dialog(s, dialog_tab, p));
     }
     main
 }
@@ -272,8 +280,29 @@ fn topbar(s: &AppState, p: &Palette) -> El {
         .child(spacer())
         .child(search_field(s, p))
         .child(tabs(s, p))
+        .child(plan_dialog_button(p))
         .child(live_pill(p))
         .child(refresh_button(p))
+}
+
+fn plan_dialog_button(p: &Palette) -> El {
+    row()
+        .key("open-plan-dialog")
+        .h(32.0)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .radius(999.0)
+        .fill(p.surface)
+        .border(1.0, p.orange.alpha(0.35))
+        .hover(p.surface2)
+        .press_scale(0.96)
+        .focusable(true)
+        .role("button")
+        .label("Open Build Plan and Progress Tracker dialog")
+        .on_press(|s: &mut AppState| s.plan_dialog = Some(PlanDialogTab::BuildPlan))
+        .child(ui::kbd(p, "P"))
+        .child(text("Plan").font(fs(11.0, 700.0)).color(p.orange_light))
 }
 
 fn depth_badge(p: &Palette, depth: &str) -> El {
@@ -463,9 +492,11 @@ fn content(s: &AppState, p: &Palette) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
         .padding(22.0)
         .gap(16.0);
+    if s.tab != Tab::Context {
+        page = page.scroll(ScrollSpec::default());
+    }
 
     if s.projects.is_empty() {
         return page.child(panels::empty_workspace(p));

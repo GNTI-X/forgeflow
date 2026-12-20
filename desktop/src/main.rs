@@ -13,13 +13,15 @@ mod theme;
 mod ui;
 mod view;
 
-use crate::state::{AppState, CommentFilter, StatusFilter, Tab};
+use crate::state::{AppState, CommentFilter, PlanDialogTab, StatusFilter, Tab};
 use rune::{AppSpec, Key, KeyEvent, TextEdit, Tx};
 
 fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Escape => {
-            if s.selected_task.take().is_some() {
+            if s.plan_dialog.take().is_some() {
+                true
+            } else if s.selected_task.take().is_some() {
                 true
             } else if s.reply_target.is_some() {
                 s.cancel_reply();
@@ -65,6 +67,13 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
                 "3" => {
                     s.tab = Tab::History;
+                    true
+                }
+                "p" => {
+                    s.plan_dialog = match s.plan_dialog {
+                        Some(_) => None,
+                        None => Some(PlanDialogTab::BuildPlan),
+                    };
                     true
                 }
                 "4" => {
