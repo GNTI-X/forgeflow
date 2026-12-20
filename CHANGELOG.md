@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Added
+
+- **Desktop tabbed Build Plan | Progress Tracker dialog** (`desktop/src/`): added a **Plan** (`P`) button in the topbar (shortcut `p`, dismiss with `Esc` or backdrop click) opening a single tabbed modal with **Build Plan** (`build-plan.md`) and **Progress Tracker** (phased milestone summary with progress counts and checkmarks), plus an **Open full file in Context** button.
+
+### Fixed
+
+- **Desktop Context independent scrolling** (`desktop/src/view.rs`, `desktop/src/panels.rs`): disabled outer `page` scrolling on `Tab::Context` and gave the left file rail, middle cream paper viewer, and right sidebar independent full-height scroll containers so reading long files never scrolls the entire page away.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

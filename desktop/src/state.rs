@@ -22,6 +22,12 @@ use std::path::Path;
 use std::time::SystemTime;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PlanDialogTab {
+    BuildPlan,
+    ProgressTracker,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
     Board,
     Roadmap,
@@ -133,6 +139,7 @@ pub struct AppState {
     pub phase_filter: Option<&'static str>,
     pub status_filter: StatusFilter,
     pub selected_task: Option<String>,
+    pub plan_dialog: Option<PlanDialogTab>,
     pub refreshed_at: DateTime<Utc>,
     pub tracker_mtime: Option<SystemTime>,
     pub poll_last: f64,
@@ -179,6 +186,7 @@ impl AppState {
             phase_filter: None,
             status_filter: StatusFilter::Any,
             selected_task: None,
+            plan_dialog: None,
             refreshed_at: Utc::now(),
             tracker_mtime: None,
             poll_last: 0.0,
