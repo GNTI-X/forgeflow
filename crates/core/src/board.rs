@@ -2,13 +2,26 @@ use crate::agents_md::count_agents_md_lines;
 use crate::comments::{list_comments, open_comment_count, AgentComment};
 use crate::config::ProjectConfig;
 use crate::context::{load_context_files, ContextFile};
-use crate::tracker::{active_md_path, load_projected_items, TrackerEvent};
+use crate::tracker::{
+    active_md_path, build_plan_path, group_items_by_milestone, load_projected_items,
+    progress_tracker_path, TrackerEvent,
+};
 use crate::EMBEDDED_ASSETS;
 use anyhow::{Context, Result};
 use chrono::Utc;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MilestoneSummary {
+    pub name: String,
+    pub total: usize,
+    pub done: usize,
+    pub active: usize,
+    pub deferred: usize,
+    pub items: Vec<TrackerEvent>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct BoardState {
@@ -19,6 +32,14 @@ pub struct BoardState {
     pub indexer_mode: String,
     pub items: Vec<TrackerEvent>,
     pub active_md: String,
+    /// Repository-relative path to `build-plan.md` when present.
+    pub build_plan_path: Option<String>,
+    /// Loaded content of `build-plan.md` (capped at 64 KiB) when present.
+    pub build_plan_md: Option<String>,
+    /// Repository-relative path to `progress-tracker.md` when present.
+    pub progress_tracker_path: Option<String>,
+    /// Tracker items grouped by milestone with progress counts.
+    pub milestones: Vec<MilestoneSummary>,
     /// Every discoverable project context file (bounded/truncated for snapshot safety).
     pub context_files: Vec<ContextFile>,
     /// Local highlight-to-agent comment backlog (newest activity first).
@@ -27,9 +48,61 @@ pub struct BoardState {
     pub updated_at: String,
 }
 
+fn rel_string(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+pub fn build_milestones(items: &[TrackerEvent]) -> Vec<MilestoneSummary> {
+    group_items_by_milestone(items)
+        .into_iter()
+        .map(|(name, group_items)| {
+            let total = group_items.len();
+            let done = group_items
+                .iter()
+                .filter(|i| {
+                    i.phase.eq_ignore_ascii_case("done") || i.status.eq_ignore_ascii_case("done")
+                })
+                .count();
+            let deferred = group_items
+                .iter()
+                .filter(|i| i.status.eq_ignore_ascii_case("deferred"))
+                .count();
+            let active = total.saturating_sub(done + deferred);
+            MilestoneSummary {
+                name,
+                total,
+                done,
+                active,
+                deferred,
+                items: group_items,
+            }
+        })
+        .collect()
+}
+
 pub fn build_board_state(root: &Path, cfg: &ProjectConfig) -> Result<BoardState> {
     let items = load_projected_items(root)?;
     let active_md = fs::read_to_string(active_md_path(root)).unwrap_or_default();
+    let bp_file = build_plan_path(root, cfg);
+    let (build_plan_path, build_plan_md) = if bp_file.is_file() {
+        let rel = rel_string(root, &bp_file);
+        let raw = fs::read(&bp_file).unwrap_or_default();
+        let cap = crate::context::CONTEXT_FILE_MAX_BYTES;
+        let slice = if raw.len() > cap { &raw[..cap] } else { &raw };
+        (Some(rel), Some(String::from_utf8_lossy(slice).into_owned()))
+    } else {
+        (None, None)
+    };
+    let pt_file = progress_tracker_path(root, cfg);
+    let progress_tracker_path = if pt_file.is_file() {
+        Some(rel_string(root, &pt_file))
+    } else {
+        None
+    };
+    let milestones = build_milestones(&items);
     let context_files = load_context_files(root).unwrap_or_default();
     let comments = list_comments(root, Some("all"), None, None).unwrap_or_default();
     let open_comments = open_comment_count(root);
@@ -41,6 +114,10 @@ pub fn build_board_state(root: &Path, cfg: &ProjectConfig) -> Result<BoardState>
         indexer_mode: cfg.indexer_mode.as_str().to_string(),
         items,
         active_md,
+        build_plan_path,
+        build_plan_md,
+        progress_tracker_path,
+        milestones,
         context_files,
         comments,
         open_comments,

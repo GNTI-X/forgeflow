@@ -465,6 +465,192 @@ pub fn history(s: &AppState, p: &Palette) -> El {
     view::history_list(s, p)
 }
 
+/* ---------------------------------------------------------------- Roadmap */
+
+pub fn roadmap(s: &AppState, p: &Palette) -> El {
+    let bp_label = s
+        .build_plan_path
+        .clone()
+        .unwrap_or_else(|| "build-plan.md (not created yet)".to_string());
+    let mut bp_card = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .padding(16.0)
+        .radius(18.0)
+        .fill(p.surface)
+        .border(1.0, p.line)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(8.0)
+                .child(ui::section_label(p, "BUILD PLAN", None))
+                .child(
+                    text(bp_label)
+                        .font(fs(10.5, 600.0))
+                        .color(p.muted)
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        );
+
+    if let Some(md) = s.build_plan_md.as_deref().filter(|m| !m.trim().is_empty()) {
+        let preview: String = md.lines().take(60).collect::<Vec<_>>().join("\n");
+        bp_card = bp_card.child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .padding(14.0)
+                .radius(14.0)
+                .fill(p.cream)
+                .child(
+                    text(preview)
+                        .font(fs(11.5, 500.0))
+                        .color(p.ink_on_cream)
+                        .wrap(),
+                ),
+        );
+        if let Some(path) = s.build_plan_path.clone() {
+            bp_card = bp_card.child(ui::ghost_button(
+                p,
+                "roadmap-open-bp",
+                "Open in Context",
+                move |s: &mut AppState| {
+                    s.open_context_file(&path, true);
+                },
+            ));
+        }
+    } else {
+        bp_card = bp_card.child(
+            text("No build-plan.md yet. Run `forgeflow init` or `/architect` to create your living build plan.")
+                .font(fs(11.5, 500.0))
+                .color(p.muted)
+                .wrap(),
+        );
+    }
+
+    let mut ms_card = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .padding(16.0)
+        .radius(18.0)
+        .fill(p.surface)
+        .border(1.0, p.line)
+        .child(ui::section_label(
+            p,
+            "MILESTONES",
+            Some(format!("{:02}", s.milestones.len())),
+        ));
+
+    if s.milestones.is_empty() {
+        ms_card = ms_card.child(
+            text("No milestones yet. Add one with `forgeflow track add \"Title\" --milestone \"Phase 1\"`.")
+                .font(fs(11.5, 500.0))
+                .color(p.muted)
+                .wrap(),
+        );
+    } else {
+        for (mi, m) in s.milestones.iter().enumerate() {
+            let status_color = if m.total > 0 && m.done == m.total {
+                p.mint
+            } else if m.total > 0 && m.deferred == m.total {
+                c(0xffd27a)
+            } else {
+                p.orange_light
+            };
+            let mut group = col()
+                .key(format!("ms-{mi}"))
+                .w_full()
+                .gap(6.0)
+                .padding(12.0)
+                .radius(14.0)
+                .fill(p.surface2)
+                .border(1.0, p.line)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(8.0)
+                        .child(
+                            text(m.name.clone())
+                                .font(fs(12.5, 700.0))
+                                .color(p.ink)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(format!("{}/{}", m.done, m.total))
+                                .font(fs(10.5, 700.0))
+                                .color(status_color),
+                        ),
+                );
+            for (ii, it) in m.items.iter().enumerate() {
+                let done = it.phase.eq_ignore_ascii_case("done")
+                    || it.status.eq_ignore_ascii_case("done");
+                let id_clone = it.id.clone();
+                let marker = if done { "✓" } else { "○" };
+                group = group.child(
+                    row()
+                        .key(format!("ms-{mi}-{ii}"))
+                        .w_full()
+                        .px(8.0)
+                        .py(6.0)
+                        .gap(8.0)
+                        .items_center()
+                        .radius(9.0)
+                        .hover(p.surface3)
+                        .focusable(true)
+                        .role("button")
+                        .on_press(move |s: &mut AppState| {
+                            s.selected_task = Some(id_clone.clone());
+                        })
+                        .child(
+                            text(marker)
+                                .font(fs(11.0, 800.0))
+                                .color(if done { p.mint } else { p.muted }),
+                        )
+                        .child(
+                            text(it.id.clone())
+                                .font(fs(10.0, 700.0))
+                                .color(p.faint),
+                        )
+                        .child(
+                            text(it.title.clone())
+                                .font(fs(11.2, 500.0))
+                                .color(if done { p.muted } else { p.ink_soft })
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        ),
+                );
+            }
+            ms_card = ms_card.child(group);
+        }
+    }
+
+    if let Some(pt) = s.progress_tracker_path.clone() {
+        ms_card = ms_card.child(ui::ghost_button(
+            p,
+            "roadmap-open-pt",
+            "Open progress-tracker.md",
+            move |s: &mut AppState| {
+                s.open_context_file(&pt, true);
+            },
+        ));
+    }
+
+    row()
+        .w_full()
+        .gap(14.0)
+        .items_start()
+        .child(bp_card)
+        .child(ms_card)
+}
+
 /* ---------------------------------------------------------------- Context */
 
 pub fn context(s: &AppState, p: &Palette) -> El {
@@ -482,6 +668,9 @@ fn kind_meta(kind: &str) -> (&'static str, Color) {
     match kind.trim().to_ascii_lowercase().as_str() {
         "active" => ("Active", c(0xff9a3d)),
         "agents" => ("Agents", c(0x8fe3d1)),
+        "build-plan" => ("Build Plan", c(0x8fe3d1)),
+        "roadmap" => ("Roadmap", c(0x9fe08f)),
+        "rules" => ("Rules", c(0xffd27a)),
         "design" => ("Design", c(0xb9a8ff)),
         "scope" => ("Scope", c(0xffb38a)),
         "readme" => ("Readme", c(0x8bc4ff)),
@@ -660,8 +849,33 @@ fn file_rail(s: &AppState, p: &Palette) -> El {
             ),
         );
     } else {
-        for file in files {
-            list = list.child(file_item(s, p, file));
+        const GROUPS: &[(&str, &[&str])] = &[
+            ("CORE", &["active", "agents", "scope", "readme", "handoff"]),
+            ("BUILD & ROADMAP", &["build-plan", "roadmap"]),
+            ("DESIGN & UI", &["design"]),
+            ("RULES", &["rules"]),
+            ("PLANS", &["plan", "spec"]),
+            ("DOCS", &["doc"]),
+        ];
+        for (label, kinds) in GROUPS {
+            let group_files: Vec<_> = files
+                .iter()
+                .filter(|f| kinds.contains(&f.kind.as_str()))
+                .collect();
+            if group_files.is_empty() {
+                continue;
+            }
+            list = list.child(
+                col()
+                    .w_full()
+                    .pt(6.0)
+                    .pb(2.0)
+                    .px(6.0)
+                    .child(text(*label).font(fs(8.8, 800.0)).color(p.faint)),
+            );
+            for file in group_files {
+                list = list.child(file_item(s, p, file));
+            }
         }
     }
 

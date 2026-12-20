@@ -60,10 +60,14 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     true
                 }
                 "2" => {
-                    s.tab = Tab::History;
+                    s.tab = Tab::Roadmap;
                     true
                 }
                 "3" => {
+                    s.tab = Tab::History;
+                    true
+                }
+                "4" => {
                     s.tab = Tab::Context;
                     true
                 }
@@ -170,7 +174,7 @@ fn print_help() {
 Usage: forgeflow-desktop [OPTIONS]\n\
 \n\
 Options:\n\
-  --tab <board|history|context>  Open a specific view\n\
+  --tab <board|roadmap|history|context>  Open a specific view\n\
   --file <path>                  Open a context file (implies the Context tab)\n\
   --item <tracker-id>            Open a tracker item drawer\n\
   --snap <png>                   Render a headless PNG snapshot and exit\n\

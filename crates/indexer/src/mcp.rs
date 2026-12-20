@@ -407,6 +407,10 @@ fn handle_tool_call(root: &Path, name: &str, args: &Value) -> Result<String> {
                     .unwrap_or("agent")
                     .to_string(),
                 spec_path: None,
+                milestone: args
+                    .get("milestone")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string),
                 notes: args
                     .get("notes")
                     .and_then(|v| v.as_str())

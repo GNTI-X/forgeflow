@@ -59,6 +59,7 @@ const MAX_ENV_KEYS: usize = 120;
 
 struct FileRule {
     path: &'static str,
+    alt_paths: &'static [&'static str],
     min_nonempty: usize,
     min_headings: usize,
     is_agents: bool,
@@ -67,30 +68,35 @@ struct FileRule {
 const RULES: &[FileRule] = &[
     FileRule {
         path: "AGENTS.md",
+        alt_paths: &[],
         min_nonempty: 8,
         min_headings: 2,
         is_agents: true,
     },
     FileRule {
         path: ".workflow/design.md",
+        alt_paths: &["context/ui-context.md", "context/ui-tokens.md", "design.md"],
         min_nonempty: 8,
         min_headings: 2,
         is_agents: false,
     },
     FileRule {
         path: ".workflow/scope/scope.md",
+        alt_paths: &["context/project-overview.md", "context/progress-tracker.md"],
         min_nonempty: 8,
         min_headings: 2,
         is_agents: false,
     },
     FileRule {
         path: "docs/ARCHITECTURE.md",
+        alt_paths: &["context/architecture.md", "ARCHITECTURE.md"],
         min_nonempty: 12,
         min_headings: 3,
         is_agents: false,
     },
     FileRule {
         path: "README.md",
+        alt_paths: &[],
         min_nonempty: 6,
         min_headings: 1,
         is_agents: false,
@@ -240,6 +246,65 @@ fn strip_managed_block(content: &str) -> (String, bool) {
     (body, true)
 }
 
+fn evaluate_onboarding_file(
+    root: &Path,
+    path: &str,
+    rule: &FileRule,
+    budget: usize,
+) -> OnboardingFileStatus {
+    let full = root.join(path);
+    let raw = fs::read(&full)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+    let lines = raw.lines().count();
+    let placeholder = has_placeholder_markers(&raw);
+    let mut issue = None;
+
+    if placeholder {
+        issue = Some(format!(
+            "{path} still contains template/starter placeholders — run /onboard"
+        ));
+    }
+
+    let mut body = raw.clone();
+    if rule.is_agents {
+        let (stripped, has_block) = strip_managed_block(&raw);
+        body = stripped;
+        if !has_block && issue.is_none() {
+            issue = Some(
+                "AGENTS.md is missing the ForgeFlow managed block — run `forgeflow upgrade`"
+                    .to_string(),
+            );
+        }
+        if lines > budget && issue.is_none() {
+            issue = Some(format!(
+                "AGENTS.md is over budget ({lines}/{budget} lines) — prune via /sync"
+            ));
+        }
+    }
+
+    let nonempty = body.lines().filter(|l| !l.trim().is_empty()).count();
+    let headings = body
+        .lines()
+        .filter(|l| l.trim_start().starts_with('#'))
+        .count();
+    if issue.is_none() && (nonempty < rule.min_nonempty || headings < rule.min_headings) {
+        issue = Some(format!(
+            "{path} is too brief for onboarding ({nonempty} content lines, {headings} headings) — populate real project detail via /onboard"
+        ));
+    }
+
+    let ready = issue.is_none();
+    OnboardingFileStatus {
+        path: path.to_string(),
+        exists: true,
+        lines,
+        placeholder,
+        ready,
+        issue,
+    }
+}
+
 /// Inspect the five required onboarding context files and report readiness.
 pub fn onboarding_status(root: &Path) -> OnboardingStatus {
     let budget = ProjectConfig::load(root)
@@ -249,79 +314,41 @@ pub fn onboarding_status(root: &Path) -> OnboardingStatus {
     let mut issues = Vec::new();
 
     for rule in RULES {
-        let full = root.join(rule.path);
-        let exists = matches!(
-            fs::symlink_metadata(&full),
-            Ok(meta) if meta.is_file() && !meta.file_type().is_symlink()
-        );
-        if !exists {
-            let issue = format!("{} is missing — run /onboard", rule.path);
-            issues.push(issue.clone());
-            files.push(OnboardingFileStatus {
-                path: rule.path.to_string(),
-                exists: false,
-                lines: 0,
-                placeholder: false,
-                ready: false,
-                issue: Some(issue),
-            });
-            continue;
-        }
-        let raw = fs::read(&full)
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
-        let lines = raw.lines().count();
-        let placeholder = has_placeholder_markers(&raw);
-        let mut issue = None;
+        let primary_exists = is_regular_file(root, rule.path);
+        let mut status = if primary_exists {
+            Some(evaluate_onboarding_file(root, rule.path, rule, budget))
+        } else {
+            None
+        };
 
-        if placeholder {
-            issue = Some(format!(
-                "{} still contains template/starter placeholders — run /onboard",
-                rule.path
-            ));
-        }
-
-        let mut body = raw.clone();
-        if rule.is_agents {
-            let (stripped, has_block) = strip_managed_block(&raw);
-            body = stripped;
-            if !has_block && issue.is_none() {
-                issue = Some(
-                    "AGENTS.md is missing the ForgeFlow managed block — run `forgeflow upgrade`"
-                        .to_string(),
-                );
-            }
-            if lines > budget && issue.is_none() {
-                issue = Some(format!(
-                    "AGENTS.md is over budget ({lines}/{budget} lines) — prune via /sync"
-                ));
+        if !matches!(&status, Some(s) if s.ready) {
+            for alt in rule.alt_paths {
+                if is_regular_file(root, alt) {
+                    let alt_status = evaluate_onboarding_file(root, alt, rule, budget);
+                    if alt_status.ready {
+                        status = Some(alt_status);
+                        break;
+                    }
+                    if status.is_none() {
+                        status = Some(alt_status);
+                    }
+                }
             }
         }
 
-        let nonempty = body.lines().filter(|l| !l.trim().is_empty()).count();
-        let headings = body
-            .lines()
-            .filter(|l| l.trim_start().starts_with('#'))
-            .count();
-        if issue.is_none() && (nonempty < rule.min_nonempty || headings < rule.min_headings) {
-            issue = Some(format!(
-                "{} is too brief for onboarding ({nonempty} content lines, {headings} headings) — populate real project detail via /onboard",
-                rule.path
-            ));
-        }
-
-        let ready = issue.is_none();
-        if let Some(issue) = &issue {
-            issues.push(issue.clone());
-        }
-        files.push(OnboardingFileStatus {
+        let resolved = status.unwrap_or_else(|| OnboardingFileStatus {
             path: rule.path.to_string(),
-            exists: true,
-            lines,
-            placeholder,
-            ready,
-            issue,
+            exists: false,
+            lines: 0,
+            placeholder: false,
+            ready: false,
+            issue: Some(format!("{} is missing — run /onboard", rule.path)),
         });
+
+        if let Some(issue) = &resolved.issue {
+            issues.push(issue.clone());
+        }
+        files.push(resolved);
     }
 
     let ready = files.iter().filter(|f| f.ready).count();
@@ -1376,5 +1403,52 @@ mod tests {
         assert!(!json.contains("LEAKED"));
         assert!(!json.contains("secret.ts"));
         assert_eq!(recon.source_files, 1);
+    }
+
+    #[test]
+    fn accepts_context_dir_equivalents_without_duplication() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("context")).unwrap();
+
+        let agents_body = "# Demo\n\n## What This Project Is\nDemo app.\n\n## Commands\n- test\n\n## Who Owns What\n- core\n\n## Invariants\n- safe\n\n## Gotchas\n- none\n";
+        fs::write(root.join("AGENTS.md"), agents_body).unwrap();
+        crate::agents_md::inject_agents_md(root, 170, false).unwrap();
+        fs::write(
+            root.join("README.md"),
+            "# Demo\n\nReal readme.\n\n## Usage\nRun it.\n\n## Tests\nRun cargo test.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/architecture.md"),
+            "# Architecture\n\n## Overview\nDual server.\nWeb and worker.\n\n## Components\nWeb and worker.\nAPI router.\n\n## Data Model\nTables and edges.\n\n## Flows\nRequest flows.\n\n## Tests\nUnit and integration.\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/ui-tokens.md"),
+            "# UI Tokens\n\n## Colors\nPrimary: #123456\nSurface: #0b0a0c\n\n## Typography\nBody: Manrope 14px\nDisplay: Space Grotesk\n\n## Spacing\nBase unit: 4px\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("context/project-overview.md"),
+            "# Project Overview\n\n## Goal\nBuild demo.\n\n## Users\nEngineers.\n\n## Capabilities\nTracking.\n\n## Constraints\nLocal only.\n",
+        )
+        .unwrap();
+
+        let status = onboarding_status(root);
+        assert!(status.complete, "issues: {:?}", status.issues);
+        assert_eq!(status.ready, 5);
+        assert!(status
+            .files
+            .iter()
+            .any(|f| f.path == "context/architecture.md"));
+        assert!(status
+            .files
+            .iter()
+            .any(|f| f.path == "context/ui-tokens.md"));
+        assert!(status
+            .files
+            .iter()
+            .any(|f| f.path == "context/project-overview.md"));
     }
 }
