@@ -32,8 +32,8 @@ serde_json.workspace = true
 # Runtime distribution is chosen by `ort-sys` per target: CPU-only on Linux,
 # CoreML on macOS (arm64 only), and DirectML on Windows. Enable the matching
 # `ort` feature so the requested feature set resolves to a published dist.
-tokenizers = { version = "0.20", default-features = false, features = ["onig"], optional = true }
-hf-hub = { version = "0.4.3", default-features = false, features = ["ureq"], optional = true }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"], optional = true }
+hf-hub = { version = "0.5.0", default-features = false, features = ["ureq"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
